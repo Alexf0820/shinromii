@@ -265,7 +265,7 @@ export function AppShell({ children }: AppShellProps) {
           <header className="topbar">
             <div className="brand-header">
               <div className="brand-header-copy">
-                <Link href="/" className="brand-home-link" aria-label="SHINROMii ホームへ">
+                <Link prefetch={false} href="/" className="brand-home-link" aria-label="SHINROMii ホームへ">
                   <span className="brand-lockup">
                     <BrandMark className="brand-mark" decorative />
                     <span className="brand-wordmark">

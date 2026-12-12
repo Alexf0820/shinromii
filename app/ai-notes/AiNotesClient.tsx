@@ -1,6 +1,6 @@
 "use client";
 
-import { mergeRows, saveProblem, writeNotebook } from "@/lib/notebook-writes";
+import { mergeRows, NotebookConflict, saveProblem, writeNotebook } from "@/lib/notebook-writes";
 import { localDate } from "@/lib/local-date";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -197,6 +197,8 @@ export function AiNotesClient() {
   const formTitle = isCreating ? "相談メモを追加" : "相談メモを編集";
 
   function openCreate() {
+    setSaveError("");
+    setConflict(false);
     setIsCreating(true);
     setEditingId(null);
     setSelectedId(null);
@@ -206,6 +208,8 @@ export function AiNotesClient() {
   }
 
   function openEdit(note: AiNote) {
+    setSaveError("");
+    setConflict(false);
     setIsCreating(false);
     setEditingId(note.id);
     setSelectedId(null);
@@ -215,6 +219,7 @@ export function AiNotesClient() {
 
   function closeEditor() {
     setSaveError("");
+    setConflict(false);
     setIsCreating(false);
     setEditingId(null);
     setPendingEditScrollId(null);
@@ -228,6 +233,7 @@ export function AiNotesClient() {
     }));
   }
 
+  const [conflict, setConflict] = useState(false);
   const [saveError, setSaveError] = useState("");
   const writing = useRef(false);
 
@@ -243,7 +249,11 @@ export function AiNotesClient() {
       setSaveError("");
       return true;
     } catch (error) {
-      if (isCreating || editingId) setSaveError(saveProblem(error));
+      if (isCreating || editingId) {
+        const simultaneous = error instanceof NotebookConflict;
+        setConflict(simultaneous);
+        setSaveError(simultaneous ? "別のタブがこのメモを変更しました。今の入力を別のメモとして残すか、最新の内容を読み込んでください。" : saveProblem(error));
+      }
       else window.alert(saveProblem(error));
       return false;
     } finally {
@@ -251,7 +261,7 @@ export function AiNotesClient() {
     }
   }
 
-  async function handleSave() {
+  async function handleSave(asCopy = false) {
     if (!form.title.trim() || !form.answerBody.trim() || !form.summary.trim()) {
       window.alert("タイトル、相談して分かったこと、要約メモは入力してください。");
       return;
@@ -269,7 +279,7 @@ export function AiNotesClient() {
         : "その他";
 
     const nextNote: AiNote = {
-      id: editingId ?? createId(),
+      id: !asCopy && editingId ? editingId : createId(),
       consultedAt: form.consultedAt,
       sourceKind: form.sourceKind,
       sourceName:
@@ -286,7 +296,7 @@ export function AiNotesClient() {
       freeNote: form.freeNote.trim(),
     };
 
-    const nextNotes = editingId
+    const nextNotes = editingId && !asCopy
       ? notes.map((item) => (item.id === editingId ? nextNote : item))
       : [nextNote, ...notes];
 
@@ -574,6 +584,12 @@ export function AiNotesClient() {
 
           {saveError && <div className="save-error" role="alert">
             <p>{saveError}</p>
+            {conflict && <div className="action-row">
+              <button type="button" className="action-button" onClick={() => void handleSave(true)}>別のメモとして保存</button>
+              <button type="button" className="action-button" onClick={() => {
+                if (window.confirm("今の入力を破棄して最新の内容を表示しますか？")) window.location.reload();
+              }}>最新の内容を読み込む</button>
+            </div>}
             <button className="card-action" type="button" onClick={async () => {
               try {
                 await navigator.clipboard.writeText([form.consultedAt, form.title, form.consultationBody, form.answerBody,
@@ -583,8 +599,8 @@ export function AiNotesClient() {
             }}>入力をコピー</button>
           </div>}
           <div className="action-row">
-            <button type="button" className="action-button primary" onClick={handleSave}>
-              保存する
+            <button type="button" className="action-button primary" onClick={() => void handleSave()} disabled={conflict}>
+              {saveError ? "もう一度保存する" : "保存する"}
             </button>
             <button type="button" className="action-button" onClick={closeEditor}>
               キャンセル
@@ -702,7 +718,6 @@ export function AiNotesClient() {
                     role="button"
                     tabIndex={0}
                     aria-expanded={selectedId === item.id}
-                    aria-label={`${item.title}の詳細`}
                     onClick={() => toggleDetail(item.id)}
                     onKeyDown={(event) => handleCardKeyActivate(event, () => toggleDetail(item.id))}
                   >

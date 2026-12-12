@@ -116,8 +116,7 @@ export function HomeClient() {
   }, []);
 
   const reference = useMemo(() => summarizeReferenceGrades(storage?.gradeRecords ?? [], storage?.gradePeriodSystem), [storage]);
-  const latestGrade = { value: reference.latest?.average ?? null,
-    termLabel: reference.latest ? `${reference.latest.schoolYear}・${reference.latest.label}・${reference.latest.count}科目` : null };
+  const latestGrade = reference.latest;
 
   const latestQualification = useMemo(() => {
     if (!storage || storage.qualifications.length === 0) {
@@ -152,9 +151,9 @@ export function HomeClient() {
     {
       href: "/grades#grades",
       label: "参考評定平均",
-      value: formatAverage(latestGrade.value),
+      value: formatAverage(latestGrade?.average ?? null),
       unit: "",
-      note: latestGrade.termLabel ? `${latestGrade.termLabel}` : "未登録",
+      note: latestGrade ? <><span>{latestGrade.schoolYear}・{latestGrade.label}</span>{" "}<span>{latestGrade.count}科目</span></> : "未登録",
     },
     {
       href: "/grades#qualifications",

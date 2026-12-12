@@ -62,7 +62,7 @@ export function WelcomeGuide({ allowAutomatic = false, onStart }: { allowAutomat
         try { switchDemoMode(true); } catch { setError("デモを開けませんでした。端末の保存設定をご確認ください。"); setOpen(true); }
       }}>デモを試す</button>
     </div>
-    <p className="welcome-guide-note">このブラウザに保存します。共用端末では利用者を分けてください。デモは架空の記録で試せます。</p>
+    <p className="welcome-guide-note">このブラウザに保存します。共用端末では利用者を分けましょう。デモは架空の記録です。</p>
     <div className="welcome-guide-more">
       <button type="button" onClick={() => { dismiss(); router.push("/guide"); }}>使い方を見る</button>
       <button type="button" onClick={dismiss}>閉じる</button>
