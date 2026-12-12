@@ -2,6 +2,8 @@
  * V1 pins its KDF and cost instead of trusting parameters from an imported file. */
 const format = "SHINROMII-PRIVATE-1";
 const limit = 10_000_000;
+export const MIN_BACKUP_PASSWORD_LENGTH = 8;
+export const MAX_BACKUP_PASSWORD_LENGTH = 256;
 const utf8 = new TextEncoder();
 const associatedData = utf8.encode(format);
 
@@ -26,7 +28,10 @@ async function derive(passphrase: string, salt: Uint8Array<ArrayBuffer>, usage: 
 }
 
 export async function lockBackup(text: string, password: string) {
-  if (password.trim().length < 10 || password.length > 256) throw new Error("パスワードは10〜256文字で設定してください。");
+  // The minimum applies only to new files. Never trim or change the decryption key.
+  if (Array.from(password.trim()).length < MIN_BACKUP_PASSWORD_LENGTH || password.length > MAX_BACKUP_PASSWORD_LENGTH) {
+    throw new Error("パスワードは" + MIN_BACKUP_PASSWORD_LENGTH + "〜" + MAX_BACKUP_PASSWORD_LENGTH + "文字で入力してください。");
+  }
   const crypto = requireCrypto();
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -45,7 +50,7 @@ export function isLockedBackup(text: string): boolean {
 export async function unlockBackup(text: string, password: string) {
   const { subtle } = requireCrypto();
   try {
-    if (text.length > limit || password.length > 256) throw new Error();
+    if (text.length > limit || password.length > MAX_BACKUP_PASSWORD_LENGTH) throw new Error();
     const value = JSON.parse(text);
     if (value?.format !== format || typeof value.salt !== "string" || value.salt.length !== 24 ||
         typeof value.iv !== "string" || value.iv.length !== 16 || typeof value.data !== "string") throw new Error();

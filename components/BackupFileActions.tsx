@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import { UiIcon } from "@/components/UiIcon";
 import { buildShinromiiBackup, formatBackupFileName, parseShinromiiBackupJson } from "@/lib/shinromii-backup";
 import { canShareBackupFile, downloadBackupFile, shareBackupFile } from "@/lib/backup-delivery";
 import { getLocalShinromiiStorageRepository } from "@/lib/shinromii-storage-local-repository";
 import { isDemoMode, scopedStorageKey } from "@/lib/shinromii-demo-mode";
-import { isLockedBackup, lockBackup, unlockBackup } from "@/lib/private-backup";
+import { isLockedBackup, lockBackup, unlockBackup, MIN_BACKUP_PASSWORD_LENGTH, MAX_BACKUP_PASSWORD_LENGTH } from "@/lib/private-backup";
 import { assertUnchanged, writeNotebook } from "@/lib/notebook-writes";
 import { checkNotebookReadable, notebookRevision, saveShinromiiStorage, type ShinromiiStorage } from "@/lib/shinromii-storage";
 
@@ -18,6 +18,57 @@ const displayDate = (value: string) => Number.isFinite(Date.parse(value))
   ? new Date(value).toLocaleString("ja-JP", { year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "不明";
 type PendingRestore = { revision: string | null; name: string; createdAt: string; storage: ShinromiiStorage };
 
+function BackupPasswordInput({ inputRef, creating, busy, onSubmit, onInput }: {
+  inputRef: RefObject<HTMLInputElement | null>;
+  creating: boolean;
+  busy: boolean;
+  onSubmit: () => Promise<void>;
+  onInput: () => void;
+}) {
+  const id = useId();
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    const mask = () => setVisible(false);
+    window.addEventListener("blur", mask);
+    document.addEventListener("visibilitychange", mask);
+    return () => {
+      window.removeEventListener("blur", mask);
+      document.removeEventListener("visibilitychange", mask);
+    };
+  }, [visible]);
+
+  function submit() {
+    if (busy) return;
+    setVisible(false);
+    void onSubmit();
+  }
+
+  return <>
+    <div className="field-block">
+      <label htmlFor={id}>{creating ? "パスワード（" + MIN_BACKUP_PASSWORD_LENGTH + "文字以上）" : "保存時のパスワード"}</label>
+      <div className="backup-password">
+        <input id={id} ref={inputRef} className="text-input" type={visible ? "text" : "password"}
+          autoComplete={creating ? "new-password" : "off"} autoCapitalize="none" autoCorrect="off"
+          spellCheck={false} maxLength={MAX_BACKUP_PASSWORD_LENGTH} readOnly={busy} enterKeyHint="done"
+          aria-describedby={creating ? id + "-hint" : undefined} onInput={onInput}
+          onKeyDown={event => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+            event.preventDefault();
+            submit();
+          }} />
+        <button type="button" aria-controls={id} aria-label={visible ? "パスワードを隠す" : "パスワードを表示"}
+          disabled={busy} onClick={() => setVisible(shown => !shown)}>{visible ? "隠す" : "表示"}</button>
+      </div>
+      {creating && <span id={id + "-hint"} className="backup-small">日本語も使えます。忘れると復元できないので、「表示」で入力内容を確認してください。</span>}
+    </div>
+    <button type="button" className="action-button primary" disabled={busy} onClick={submit}>
+      {busy ? "処理中…" : creating ? "暗号化する" : "内容を確認する"}
+    </button>
+  </>;
+}
+
 export function BackupFileActions({ restoreOnly = false, preview = false, onRestored }: {
   restoreOnly?: boolean;
   preview?: boolean;
@@ -28,7 +79,6 @@ export function BackupFileActions({ restoreOnly = false, preview = false, onRest
   const [protect, setProtect] = useState(false);
   const [encrypted, setEncrypted] = useState<{ text: string; name: string } | null>(null);
   const password = useRef<HTMLInputElement>(null);
-  const repeat = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [pending, setPending] = useState<PendingRestore | null>(null);
   const [busy, setBusy] = useState(false);
@@ -64,8 +114,7 @@ export function BackupFileActions({ restoreOnly = false, preview = false, onRest
   async function encrypt() {
     if (!file || running.current) return;
     const value = password.current?.value ?? "";
-    if (repeat.current?.value !== value) { setMessage("パスワードが一致しません。"); return; }
-    running.current = true; setBusy(true);
+    running.current = true; setBusy(true); setMessage("");
     try {
       const payload = await lockBackup(await file.text(), value);
       stageFile(new File([payload], file.name.replace(/\.json$/, "-locked.json"), { type: "application/json" }));
@@ -181,20 +230,16 @@ export function BackupFileActions({ restoreOnly = false, preview = false, onRest
       <h2 id={titleId}>{panel === "save" ? "バックアップを保存します" : "バックアップから復元"}</h2>
       {panel === "unlock" ? <>
         <p className="backup-filename">{encrypted?.name}</p>
-        <label className="field-block">保存時のパスワード<input ref={password} className="text-input" type="password" autoComplete="off" maxLength={256} /></label>
-        <button className="action-button primary" type="button" disabled={busy} onClick={() => void decrypt()}>内容を確認する</button>
+        <BackupPasswordInput inputRef={password} creating={false} busy={busy} onSubmit={decrypt} onInput={() => setMessage("")} />
       </> : panel === "save" && file ? <>
         <p>{isDemoMode() ? "デモ用の控えです。" : "機種変更や復元に使う、ノート全体の控えです。"}</p>
         <p className={locked ? "info-strip" : "backup-warning"}>
           成績、資格、学校候補、学校見学の記録と評価、相談メモの全文、プロフィール、添付ファイル名を含みます。
           {locked ? "パスワードで保護されています。" : "暗号化せずに渡すと、受け取った人がすべて読めます。"}
         </p>
-        {!locked && <label className="safe-check"><input type="checkbox" checked={protect} disabled={busy} onChange={event => { setProtect(event.target.checked); setMessage(""); }} />パスワードで保護する</label>}
+        {!locked && <label className="safe-check"><input type="checkbox" checked={protect} disabled={busy} onChange={event => { setProtect(event.target.checked); setMessage(""); }} />パスワードで保護する（任意）</label>}
         {protect && !locked ? <>
-          <p className="backup-small">10文字以上の推測されにくいパスワードを設定してください。忘れると復元できません。パスワードは保存しません。</p>
-          <label className="field-block">パスワード<input ref={password} type="password" className="text-input" autoComplete="new-password" maxLength={256} /></label>
-          <label className="field-block">もう一度入力<input ref={repeat} type="password" className="text-input" autoComplete="new-password" maxLength={256} /></label>
-          <button type="button" className="action-button primary" disabled={busy} onClick={() => void encrypt()}>{busy ? "処理中…" : "暗号化する"}</button>
+          <BackupPasswordInput inputRef={password} creating busy={busy} onSubmit={encrypt} onInput={() => setMessage("")} />
         </> : <>
         {share ? <p>次の画面で「“ファイル”に保存」を選んでください。</p> : ios ? <p>次の画面で「ダウンロード」を選んでください。内容が表示された場合は「共有」→「“ファイル”に保存」を選びます。</p> : <p>次のボタンで保存します。保存先は通常「ダウンロード」フォルダです。</p>}
         <p className="backup-small">自分だけが開ける場所に保存してください。暗号化した控えや中学の評定を含む控えはVer.1.08以降で復元できます。</p>

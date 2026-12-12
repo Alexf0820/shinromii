@@ -5631,9 +5631,14 @@ a {
   overflow-wrap: anywhere;
 }
 .save-error { color: #862331; background: #fff3f4; }
+.backup-dialog .safe-check { font-size: .875rem; }
 .backup-dialog .field-block { margin-block: .8rem; }
 .backup-dialog .action-button.primary { color: white; background: var(--primary-strong); }
-.backup-dialog input[type=password] { min-width: 0; width: 100%; font-size: 1rem; }
+.backup-password { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+.backup-password .text-input { min-width: 0; width: 100%; font-size: 1rem; border-color: #8294ac; }
+.backup-password .text-input:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+.backup-dialog .backup-password button { min-width: 3.65rem; min-height: 44px; padding: 6px 10px; color: var(--primary-strong); }
+.backup-dialog .field-block .backup-small { margin-top: 0; }
 
 /* Keep supporting information legible on small phone screens. */
 .home-now-date, .home-stat-note, .home-stat-label, .home-feature-desc,

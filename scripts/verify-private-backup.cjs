@@ -11,7 +11,14 @@ const {runtime} = require("./security-test-runtime.cjs");
   assert.doesNotMatch(familySummary(source,["notes"]),/private user data|テスト校/);
   assert.match(familySummary(source,["notes"]),/要約/);
   const text=JSON.stringify(source), pass="this is a synthetic passphrase";
-  await assert.rejects(lockBackup(text, "short"));
+  await assert.rejects(lockBackup(text, "abcdefg"), /8〜256/);
+  await assert.rejects(lockBackup(text, "  abcdefg  "));
+  await assert.rejects(lockBackup(text, "a".repeat(257)));
+  await assert.rejects(lockBackup(text, "🍏".repeat(7)));
+  for (const word of ["abcde123", "仮の合言葉です。", "a".repeat(256), "  long phrase with spaces  "]) {
+    const saved = await lockBackup(text, word);
+    assert.equal(await unlockBackup(saved, word), text);
+  }
   const file = await lockBackup(text,pass);
   assert.ok(isLockedBackup(file));
   assert.notEqual(file,await lockBackup(text,pass));
