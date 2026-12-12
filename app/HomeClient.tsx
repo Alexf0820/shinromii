@@ -61,8 +61,8 @@ const featureItems = [
   },
   {
     href: "/open-campus",
-    title: "オープンキャンパス",
-    description: ["参加記録や評価を", "残す"],
+    title: "学校見学・OC",
+    description: ["オープンキャンパスの", "予定や感想を残す"],
     icon: "campus" as const,
     tone: "campus",
   },
@@ -117,7 +117,7 @@ export function HomeClient() {
 
   const reference = useMemo(() => summarizeReferenceGrades(storage?.gradeRecords ?? [], storage?.gradePeriodSystem), [storage]);
   const latestGrade = { value: reference.latest?.average ?? null,
-    termLabel: reference.latest ? `${reference.latest.schoolYear}・${reference.latest.label}／有効${reference.latest.count}科目` : null };
+    termLabel: reference.latest ? `${reference.latest.schoolYear}・${reference.latest.label}・${reference.latest.count}科目` : null };
 
   const latestQualification = useMemo(() => {
     if (!storage || storage.qualifications.length === 0) {
@@ -154,7 +154,7 @@ export function HomeClient() {
       label: "参考評定平均",
       value: formatAverage(latestGrade.value),
       unit: "",
-      note: latestGrade.termLabel ? `最新 ${latestGrade.termLabel}` : "未登録",
+      note: latestGrade.termLabel ? `${latestGrade.termLabel}` : "未登録",
     },
     {
       href: "/grades#qualifications",
@@ -177,7 +177,7 @@ export function HomeClient() {
     },
     {
       href: "/open-campus",
-      label: "OC参加予定",
+      label: "見学予定",
       value: upcomingCampusCount === null ? "-" : `${upcomingCampusCount}`,
       unit: upcomingCampusCount === null ? "" : "件",
       note: "今後の予定",
@@ -276,7 +276,7 @@ export function HomeClient() {
       </section>
 
       {storage && !isDemoMode() && reviewRows(storage).length > 0 &&
-        <Link className="info-strip" href="/settings/backup#review">以前の見本かもしれない記録があります。内容を確認する</Link>}
+        <Link prefetch={false} className="info-strip" href="/settings/backup#review">以前の見本かもしれない記録があります。内容を確認する</Link>}
       <section className="home-now-card">
         <div className="home-now-head">
           <h2>現在のわたし</h2>
@@ -285,13 +285,13 @@ export function HomeClient() {
         <div className="home-now-grid">
           {summaryItems.map((item) => item.label === "参考評定平均" ? (
             <div key={item.label} className="home-stat-tile home-grade-tile">
-              <Link href={item.href} className="home-grade-navigation" aria-label="参考評定平均：成績・資格画面へ" />
+              <Link prefetch={false} href={item.href} className="home-grade-navigation" aria-label="参考評定平均：成績・資格画面へ" />
               <span className="home-stat-label">{item.label}</span>
               <span className="home-grade-value"><span className="home-stat-value">{item.value}</span><GradeReferenceInfo isolateClicks /></span>
               <span className="home-stat-note">{item.note}</span>
             </div>
           ) : (
-            <Link key={item.label} href={item.href} className="home-stat-tile">
+            <Link prefetch={false} key={item.label} href={item.href} className="home-stat-tile">
               <span className="home-stat-label">{item.label}</span>
               <span className={`home-stat-value ${item.compactValue ? "compact" : ""}`}>
                 {item.value}
@@ -308,7 +308,7 @@ export function HomeClient() {
 
       <section className="home-feature-grid">
         {featureItems.map((item) => (
-          <Link key={item.href} href={item.href} className={`home-feature-card tone-${item.tone}`}>
+          <Link prefetch={false} key={item.href} href={item.href} className={`home-feature-card tone-${item.tone}`}>
             <span className="home-feature-icon" aria-hidden="true">
               <UiIcon name={item.icon} className="home-feature-glyph" />
             </span>
@@ -349,7 +349,7 @@ export function HomeClient() {
               </article>
             ))
           )}
-          <Link href="/ai-notes" className="home-memo-more">
+          <Link prefetch={false} href="/ai-notes" className="home-memo-more">
             <span>すべての相談メモをみる</span>
             <UiIcon name="chevron-right" className="home-memo-more-icon" aria-hidden="true" />
           </Link>
@@ -420,7 +420,7 @@ export function HomeClient() {
 
             <p className="item-title small">バックアップ</p>
             <p className="home-fold-text">
-              機種変更の前にノート全体を保存できます。家族には<Link href="/settings/family" className="family-link">見せる項目だけを選んで共有</Link>できます。
+              機種変更の前にノート全体を保存できます。家族には<Link prefetch={false} href="/settings/family" className="family-link">見せる項目だけを選んで共有</Link>できます。
             </p>
             <p className="home-fold-text">
               バックアップは選んだ保存先に保管します。SHINROMiiのサーバーには保存されません。

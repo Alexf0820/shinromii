@@ -13,7 +13,7 @@ export function ReopenWelcome({ label = "はじめての方へ" }: { label?: str
   return <button type="button" className="action-button" onClick={() => window.dispatchEvent(new Event(OPEN_EVENT))}>{label}</button>;
 }
 
-export function WelcomeGuide({ allowAutomatic = false }: { allowAutomatic?: boolean }) {
+export function WelcomeGuide({ allowAutomatic = false, onStart }: { allowAutomatic?: boolean; onStart?: () => void }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -49,26 +49,24 @@ export function WelcomeGuide({ allowAutomatic = false }: { allowAutomatic?: bool
 
   if (!open) return null;
   return <dialog ref={dialog} className="grade-reference-dialog welcome-guide" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); dismiss(); }} onClose={dismiss}>
-    <h2 id={titleId}>SHINROMii ベータ版へようこそ！</h2>
-    <p>SHINROMiiは、高校・大学選びの情報や、成績・資格、オープンキャンパス、相談したことなどをひとつにまとめておける進路ノートです。</p>
-    <p>もしよかったら、ちょっといじってみてください。<br />自分にとって便利そうだったら、ぜひ試してみてくださいね 😊</p>
-    <p>特に必要なさそうだったら、この話はそのままスルーしてもらって大丈夫です 👍</p>
-    <p>気になったら、まず「デモを見てみる」を押してみてください。<br />架空のデータが入ったSHINROMiiを実際に触って見ることができます。</p>
-    <p className="welcome-guide-note">（あれっくすより）</p>
+    <p className="welcome-kicker">SHINROMii へようこそ</p>
+    <h2 id={titleId}>わたしの進路ノート</h2>
+    <p>成績、気になる学校、相談メモを<br />登録なしでひとつにまとめられます。</p>
     <div className="welcome-guide-actions">
-      <button type="button" className="welcome-guide-primary" autoFocus onClick={() => {
+      {onStart ? <button type="button" className="welcome-guide-primary" autoFocus onClick={() => {
+        dismiss();
+        onStart();
+      }}>自分のノートを作る</button> : <button type="button" className="welcome-guide-primary" autoFocus onClick={dismiss}>ノートに戻る</button>}
+      <button type="button" onClick={() => {
         dismiss();
         try { switchDemoMode(true); } catch { setError("デモを開けませんでした。端末の保存設定をご確認ください。"); setOpen(true); }
-      }}>🎓 デモを見てみる</button>
-      <button type="button" onClick={() => { dismiss(); router.push("/guide"); }}>📖 使い方を見る</button>
-      <button type="button" onClick={dismiss}>とりあえず閉じる</button>
+      }}>デモを試す</button>
     </div>
-    <aside className="welcome-install">
-      <strong>📱 アプリみたいに使えます</strong>
-      <p>SHINROMiiはホーム画面に追加できます。</p>
-      <button type="button" onClick={() => { dismiss(); router.push("/guide#home-screen"); }}>追加方法を見る</button>
-    </aside>
+    <p className="welcome-guide-note">このブラウザに保存します。共用端末では利用者を分けてください。デモは架空の記録で試せます。</p>
+    <div className="welcome-guide-more">
+      <button type="button" onClick={() => { dismiss(); router.push("/guide"); }}>使い方を見る</button>
+      <button type="button" onClick={dismiss}>閉じる</button>
+    </div>
     {error && <p role="alert">{error}</p>}
-    <p className="welcome-guide-note">使ってみて気づいたことがあれば、ぜひ教えてください。</p>
   </dialog>;
 }

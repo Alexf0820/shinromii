@@ -694,7 +694,6 @@ export function UniversityCandidatesClient() {
                     role="button"
                     tabIndex={0}
                     aria-expanded={selectedId === item.id}
-                    aria-label={`${item.university}の詳細`}
                     onClick={() => toggleDetail(item.id)}
                     onKeyDown={(event) => handleCardKeyActivate(event, () => toggleDetail(item.id))}
                   >

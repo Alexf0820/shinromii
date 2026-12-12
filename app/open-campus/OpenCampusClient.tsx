@@ -1028,7 +1028,6 @@ export function OpenCampusClient() {
           role="button"
           tabIndex={0}
           aria-expanded={selectedId === event.id}
-          aria-label={`${event.university}の詳細`}
           onClick={() => toggleDetail(event.id)}
           onKeyDown={(eventDom) => handleCardKeyActivate(eventDom, () => toggleDetail(event.id))}
         >
@@ -1177,7 +1176,7 @@ export function OpenCampusClient() {
 
           <div className="field-grid">
             <label className="field-block">
-              <span className="field-label">大学名</span>
+              <span className="field-label">学校名</span>
               <input
                 className="text-input"
                 type="text"
@@ -1187,7 +1186,7 @@ export function OpenCampusClient() {
             </label>
 
             <label className="field-block">
-              <span className="field-label">学部・学科（任意）</span>
+              <span className="field-label">学部・学科・コース（任意）</span>
               <input
                 className="text-input"
                 type="text"
@@ -2857,7 +2856,7 @@ export function OpenCampusClient() {
         </div>
 
         {isCreatingEvent
-          ? renderEventEditor("オープンキャンパスを追加", "これから参加するOCも、すでに参加したOCも記録できます")
+          ? renderEventEditor("オープンキャンパスを追加", "高校の学校見学も、大学のオープンキャンパス（OC）も記録できます")
           : null}
 
         <div className="oc-list">

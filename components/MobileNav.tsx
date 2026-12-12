@@ -24,6 +24,8 @@ export function MobileNav({ highSchool }: { highSchool: boolean }) {
           return (
             <Link
               key={item.href}
+              prefetch={false}
+              aria-label={item.href === "/open-campus" ? "OC（オープンキャンパス・学校見学）" : undefined}
               href={item.href}
               className={`nav-item ${isActive ? "active" : ""}`}
               aria-current={isActive ? "page" : undefined}

@@ -15,7 +15,7 @@ export function SiteFooter({ currentPath }: SiteFooterProps) {
         {SITE_LINKS.map((item) => {
           const current = currentPath === item.href;
           return (
-            <Link
+            <Link prefetch={false}
               key={item.href}
               href={item.href}
               className={`info-menu-item${current ? " is-current" : ""}`}

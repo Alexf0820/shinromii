@@ -13,9 +13,6 @@ const HERO_IMAGE = "/images/shinromii-home-hero.png";
 const HERO_IMAGE_WIDTH = 1024;
 const HERO_IMAGE_HEIGHT = 661;
 const HERO_IMAGE_SIZES = "(max-width: 639px) 100vw, 920px";
-const DATA_PROTECTION_GUIDE_IMAGE = "/images/data-protection-guide-confirmed.jpg";
-const DATA_PROTECTION_GUIDE_WIDTH = 1280;
-const DATA_PROTECTION_GUIDE_HEIGHT = 798;
 
 type WelcomeStartProps = {
   onStartFresh: () => void;
@@ -76,31 +73,9 @@ export function WelcomeStart({ onStartFresh, onRestored, preview = false }: Welc
         <div className="welcome-copy">
           <h1 className="welcome-title">SHINROMiiをはじめる</h1>
           <p className="welcome-intro">
-            進路情報を、自分だけでも家族とでも整理できます。
+            自分で記録して、家族とも共有できます。
           </p>
         </div>
-
-        <section
-          className="welcome-data-guide"
-          aria-label="データの守り方。くわしく見るから詳細ページへ進めます。"
-        >
-          <div className="welcome-data-guide-head">
-            <Link href="/settings/data-protection" className="data-guide-link">
-              くわしく見る
-            </Link>
-          </div>
-          <div className="welcome-data-guide-image-frame">
-            <Image
-              className="welcome-data-guide-image"
-              src={DATA_PROTECTION_GUIDE_IMAGE}
-              alt="SHINROMiiのデータの守り方。この端末への保存、暗号化したCloud保存、家族との共有について説明"
-              width={DATA_PROTECTION_GUIDE_WIDTH}
-              height={DATA_PROTECTION_GUIDE_HEIGHT}
-              sizes="(max-width: 639px) calc(100vw - 32px), 720px"
-              priority
-            />
-          </div>
-        </section>
 
         <div className="welcome-actions">
           <button type="button" className="welcome-choice primary" onClick={onStartFresh}>
@@ -108,10 +83,9 @@ export function WelcomeStart({ onStartFresh, onRestored, preview = false }: Welc
               <UiIcon name="edit" className="welcome-choice-glyph" />
             </span>
             <span className="welcome-choice-copy">
-              <strong>この端末だけで無料ではじめる</strong>
+              <strong>この端末で無料ではじめる</strong>
               <span>登録不要</span>
-              <span>件数制限なし</span>
-              <span>いつでもCloud版へ変更できます</span>
+              <span>このブラウザに保存</span>
             </span>
             <UiIcon name="chevron-right" className="welcome-choice-arrow" aria-hidden="true" />
           </button>
@@ -120,10 +94,8 @@ export function WelcomeStart({ onStartFresh, onRestored, preview = false }: Welc
               <UiIcon name="cloud" className="welcome-choice-glyph" />
             </span>
             <span className="welcome-choice-copy">
-              <strong>家族・複数端末で使う</strong>
-              <span>アカウントを作成して使う予定です</span>
-              <span>家族と共有できるようにする予定です</span>
-              <span>複数端末で使えて、自動バックアップも使える予定です</span>
+              <strong>Cloud版は準備中です</strong>
+              <span>家族との自動共有・複数端末の同期を予定しています</span>
             </span>
             <UiIcon name="chevron-right" className="welcome-choice-arrow" aria-hidden="true" />
           </Link>
@@ -134,9 +106,10 @@ export function WelcomeStart({ onStartFresh, onRestored, preview = false }: Welc
             <UiIcon name="bulb" className="welcome-note-glyph" />
           </span>
           <div>
-            <p className="welcome-privacy-title">あとからいつでも変更できます</p>
+            <p className="welcome-privacy-title">共用端末では利用者を分けてください</p>
             <p className="welcome-privacy-text">
-              最初はこの端末だけで使い、必要になったときにCloud版を選ぶ形も予定しています。
+              同じブラウザの利用者はノートを読めます。機種変更の前に控えを保存しましょう。
+              <Link href="/settings/data-protection" className="family-link">データの守り方を見る</Link>
             </p>
           </div>
         </div>
