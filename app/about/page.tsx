@@ -30,7 +30,7 @@ export default function AboutPage() {
       />
       <InfoCallout title="この端末の中に保存されます">
         <p>
-          現在のSHINROMiiでは、入力した進路情報はこの端末の中に保存されます。成績・大学候補・オープンキャンパス・プロフィールなどの進路情報を、SHINROMiiのサーバーへ保存する仕組みではありません。
+          現在のSHINROMiiでは、入力した進路情報はこの端末の中に保存されます。成績・学校候補・オープンキャンパス・プロフィールなどの進路情報を、SHINROMiiのサーバーへ保存する仕組みではありません。
         </p>
       </InfoCallout>
       <h2>SHINROMiiの特徴</h2>
@@ -49,7 +49,7 @@ export default function AboutPage() {
           {
             icon: "university-fill",
             title: "高校生活の進路整理をサポート",
-            text: "成績から大学候補まで、進路の記録をひとつに残せます。",
+            text: "成績から学校候補まで、進路の記録をひとつに残せます。",
           },
         ]}
       />

@@ -4,7 +4,7 @@ export function PlanComparisonTable() {
     ["基本機能", "使える", "使える"],
     ["件数制限", "なし", "なし"],
     ["保存", "この端末", "Cloud"],
-    ["家族共有", "手動でバックアップを渡せる", "自動で共有できる予定"],
+    ["家族共有", "項目を選んで共有", "自動で共有できる予定"],
     ["複数端末", "手動で移せる", "手間なく同じ内容を使える予定"],
     ["バックアップ", "手動", "自動バックアップ（予定）"],
     ["画像から入力", "なし", "対応予定"],
@@ -18,7 +18,7 @@ export function PlanComparisonTable() {
           〇
         </span>
         <div>
-          <p className="plan-table-intro-title">いつでも変更できます</p>
+          <p className="plan-table-intro-title">Cloud版は準備中です</p>
           <p className="plan-table-intro-text">
             無料版からこの端末だけで始めて、必要になったときにCloud版を選べる形を予定しています。
           </p>

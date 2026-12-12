@@ -158,7 +158,7 @@ export function ProfileClient() {
               <dd className={profile.careerMemo ? "" : "is-empty"}>{displayOrEmpty(profile.careerMemo)}</dd>
             </div>
           </dl>
-          <p className="field-help">表示名は通常のホームには出ません。</p>
+          <p className="field-help">表示名はホームには出ません。マイ情報とバックアップには含まれます。</p>
         </section>
       )}
 
@@ -167,7 +167,7 @@ export function ProfileClient() {
           <>
             <p className="profile-resume-title">初期設定をやり直しますか？</p>
             <p className="profile-resume-text">
-              登録済みの成績・資格・大学候補・OCなどは削除されません。
+              登録済みの成績・資格・学校候補・学校見学などは削除されません。
               現在の情報を確認・追加しながら、初期設定をもう一度進められます。
             </p>
             <div className="action-row compact">

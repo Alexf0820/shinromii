@@ -25,6 +25,7 @@ import {
 } from "@/lib/shinromii-autosave";
 import { getLocalShinromiiStorageRepository } from "@/lib/shinromii-storage-local-repository";
 import type { ShinromiiStorage } from "@/lib/shinromii-storage";
+import { restoreHistory, reviewRows } from "@/lib/notebook-care";
 import { parseBackupStorageData } from "@/lib/shinromii-storage";
 
 const HERO_IMAGE = "/images/shinromii-home-hero.png";
@@ -190,7 +191,7 @@ export function HomeClient() {
   async function handleAutosaveRestore(entry: AutosaveHistoryEntry) {
     const label = formatAutosaveDateTime(entry.savedAt);
     const confirmed = window.confirm(
-      `${label} の状態に戻しますか？\n現在のデータは置き換わります。`,
+      `${label} の状態に戻しますか？\n現在のデータは置き換わります。削除した添付ファイル本体は戻りません。`,
     );
 
     if (!confirmed) {
@@ -208,9 +209,9 @@ export function HomeClient() {
     }
 
     try {
-      await storageRepository.saveStorage(restored);
+      await restoreHistory(entry, restored);
     } catch {
-      setDataManagementMessage("復元できませんでした。空き容量を確認してからもう一度お試しください。");
+      setDataManagementMessage("復元できませんでした。最新の履歴と空き容量を確認してからもう一度お試しください。");
       return;
     }
     setStorage(restored);
@@ -274,6 +275,8 @@ export function HomeClient() {
         <p>SHINROMiiって何？ まずここから</p>
       </section>
 
+      {storage && !isDemoMode() && reviewRows(storage).length > 0 &&
+        <Link className="info-strip" href="/settings/backup#review">以前の見本かもしれない記録があります。内容を確認する</Link>}
       <section className="home-now-card">
         <div className="home-now-head">
           <h2>現在のわたし</h2>
@@ -417,7 +420,7 @@ export function HomeClient() {
 
             <p className="item-title small">バックアップ</p>
             <p className="home-fold-text">
-              機種変更、別の端末、家族への受け渡しには、ファイルとして保存するバックアップを使います。
+              機種変更の前にノート全体を保存できます。家族には<Link href="/settings/family" className="family-link">見せる項目だけを選んで共有</Link>できます。
             </p>
             <p className="home-fold-text">
               バックアップは選んだ保存先に保管します。SHINROMiiのサーバーには保存されません。

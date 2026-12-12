@@ -5590,3 +5590,41 @@ a {
 .backup-small { font-size: .8rem; line-height: 1.6; color: #596575; margin-top: .75rem; }
 .backup-filename { overflow-wrap: anywhere; font-size: .85rem; }
 .backup-warning { color: #a3373b; background: #fff4f2; padding: .8rem; border-radius: 12px; }
+
+/* Review and export only the information chosen by the notebook owner. */
+.privacy-tools, .privacy-tools fieldset, .backup-dialog .field-block {
+  display: grid;
+  min-width: 0;
+  gap: .65rem;
+}
+.privacy-tools { scroll-margin-block-start: 1rem; overflow-wrap: anywhere; }
+.privacy-tools fieldset { padding: .75rem; border-radius: 12px; border: 1px solid #bdcbe0; }
+.privacy-tools :is(summary,legend,h3), .family-link { color: var(--primary-strong); font-weight: 700; }
+.privacy-tools summary { cursor: pointer; padding: .8rem 0; }
+.privacy-tools ol { padding-inline-start: 1.3rem; }
+.privacy-tools li { margin-bottom: .6rem; }
+.family-link { text-decoration: underline; text-underline-offset: 3px; }
+.privacy-tools .action-button:disabled { opacity: .65; cursor: default; }
+.safe-check {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: .65rem;
+  color: var(--text);
+  font-size: .93rem;
+  line-height: 1.55;
+}
+.safe-check input { width: 20px; height: 20px; flex: none; accent-color: var(--primary-strong); }
+.summary-preview, .save-error { padding: .9rem; border-radius: 12px; font: inherit; line-height: 1.65; }
+.summary-preview {
+  max-height: 40dvh;
+  overflow: auto;
+  background: var(--surface-soft);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.save-error { color: #862331; background: #fff3f4; }
+.backup-dialog .field-block { margin-block: .8rem; }
+.backup-dialog .action-button.primary { color: white; background: var(--primary-strong); }
+.backup-dialog input[type=password] { min-width: 0; width: 100%; font-size: 1rem; }
