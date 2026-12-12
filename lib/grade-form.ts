@@ -1,3 +1,4 @@
+import { localDate } from "@/lib/local-date";
 import { resolveGradePeriod, legacyGradeTerm, PERIOD_IDS, type GradePeriodId } from "@/lib/grade-periods";
 import { isValidGrade } from "@/lib/reference-grades";
 import type { GradeRecord, GradeSchoolYear } from "@/data/mockData";
@@ -20,6 +21,15 @@ export type GradeFormState = {
 };
 
 export const GRADE_SCHOOL_YEAR_OPTIONS: GradeSchoolYear[] = ["高1", "高2", "高3"];
+export const JUNIOR_YEAR_OPTIONS: GradeSchoolYear[] = ["中1", "中2", "中3"];
+
+export function currentGradeYear(profile: {schoolYear: string; progressionStage: string}): GradeSchoolYear {
+  const junior = profile.schoolYear.startsWith("junior-");
+  const high = profile.schoolYear.startsWith("high-");
+  const options = junior || (!high && profile.progressionStage === "high-school") ? JUNIOR_YEAR_OPTIONS : GRADE_SCHOOL_YEAR_OPTIONS;
+  return options[Number(profile.schoolYear.split("-")[1]) - 1] ?? options[0];
+}
+
 export const GRADE_TERM_OPTIONS = PERIOD_IDS;
 
 export function createEmptyGradeForm(): GradeFormState {
@@ -80,7 +90,7 @@ function createGradeId() {
 }
 
 function todayString() {
-  return new Date().toISOString().slice(0, 10);
+  return localDate();
 }
 
 export function buildGradeRecord(options: {

@@ -5,7 +5,7 @@ export const isValidGrade = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 5;
 export const formatReferenceAverage = (value: number | null) => value === null ? "—" : value.toFixed(1);
 const mean = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
-const years = ["高1", "高2", "高3"];
+const years = ["中1", "中2", "中3", "高1", "高2", "高3"];
 
 export const sameGradeSubject = (a: Pick<GradeRecord, "schoolYear" | "term" | "periodId" | "subject">, b: Pick<GradeRecord, "schoolYear" | "term" | "periodId" | "subject">) =>
   a.schoolYear === b.schoolYear && resolveGradePeriod(a) === resolveGradePeriod(b) && a.subject.trim() === b.subject.trim();

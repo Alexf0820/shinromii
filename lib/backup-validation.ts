@@ -21,7 +21,7 @@ const meta: Fields = {
   confidence: number, confirmedByUser: boolean,
 };
 const scores: Rule = v => list(nullable(number), 2)(v) || shape({}, { midterm: nullable(number), final: nullable(number) })(v);
-const grade = shape({ id, ...strings("subject memo createdAt updatedAt"), schoolYear: oneOf("高1", "高2", "高3"), term: oneOf("1学期", "2学期", "3学期", "学年末"), grade: nullable(number) }, {
+const grade = shape({ id, ...strings("subject memo createdAt updatedAt"), schoolYear: oneOf("中1", "中2", "中3", "高1", "高2", "高3"), term: oneOf("1学期", "2学期", "3学期", "学年末"), grade: nullable(number) }, {
   ...meta, periodId: oneOf("period1", "period2", "period3", "annual"), scores,
 });
 // Null and numeric out-of-range grades remain preserved and excluded by reference-grades, as in older versions.

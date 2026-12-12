@@ -39,16 +39,20 @@ export function AdminClient() {
           一般の画面には出しません。保存中の進路データは、ここからのプレビューでは変更しません。
         </p>
         <p className="admin-version">{APP_VERSION_LABEL}</p>
+        <form action="/admin/access/session" method="post">
+          <input type="hidden" name="action" value="signout" />
+          <button type="submit" className="action-button">管理プレビューを終了</button>
+        </form>
       </section>
 
       <section className="admin-section">
         <h2 className="admin-section-title">画面プレビュー</h2>
         <div className="admin-actions">
-          <Link href={buildAdminPath("/admin/preview/welcome")} className="admin-choice">
+          <Link prefetch={false} href={buildAdminPath("/admin/preview/welcome")} className="admin-choice">
             <strong>初回案内画面を見る</strong>
             <span>新規ユーザー向けの案内を、実データはそのまま確認します</span>
           </Link>
-          <Link href={buildAdminPath("/admin/preview/setup")} className="admin-choice">
+          <Link prefetch={false} href={buildAdminPath("/admin/preview/setup")} className="admin-choice">
             <strong>初回セットアップ画面を見る</strong>
             <span>入力しても保存されません</span>
           </Link>
@@ -91,7 +95,7 @@ export function AdminClient() {
                 setStorage(loadShinromiiStorage());
               }}
             >
-              ログアウト状態に戻す
+              試験用の状態をログアウトに戻す
             </button>
           </div>
         </div>

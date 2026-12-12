@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { NotebookCare } from "@/components/settings/NotebookCare";
 import { UiIcon } from "@/components/UiIcon";
 import { BackupFileActions } from "@/components/BackupFileActions";
 import {
@@ -8,6 +9,7 @@ import {
   type AutosaveHistoryEntry,
 } from "@/lib/shinromii-autosave";
 import { getLocalShinromiiStorageRepository } from "@/lib/shinromii-storage-local-repository";
+import { restoreHistory } from "@/lib/notebook-care";
 import { parseBackupStorageData } from "@/lib/shinromii-storage";
 
 const storageRepository = getLocalShinromiiStorageRepository();
@@ -41,7 +43,7 @@ export function BackupDataManagementClient() {
   async function handleAutosaveRestore(entry: AutosaveHistoryEntry) {
     const label = formatAutosaveDateTime(entry.savedAt);
     const confirmed = window.confirm(
-      `${label} の状態に戻しますか？\n現在のデータは置き換わります。`,
+      `${label} の状態に戻しますか？\n現在のデータは置き換わります。削除した添付ファイル本体は戻りません。`,
     );
 
     if (!confirmed) {
@@ -59,9 +61,9 @@ export function BackupDataManagementClient() {
     }
 
     try {
-      await storageRepository.saveStorage(restored);
+      await restoreHistory(entry, restored);
     } catch {
-      setMessage("復元を保存できませんでした。端末の空き容量とブラウザの保存設定を確認してください。");
+      setMessage("復元できませんでした。履歴の変更や保存設定、空き容量を確認し、画面を読み込み直してください。");
       return;
     }
     setMessage("自動保存の履歴から復元しました。");
@@ -121,9 +123,10 @@ export function BackupDataManagementClient() {
         <BackupFileActions onRestored={refreshHistory} />
       </section>
 
+      <NotebookCare onChanged={refreshHistory} />
       <div className="settings-soft-note">
         <p>
-          定期的にバックアップをとっておくと、機種変更や家族との受け渡しのときにも安心です。
+          定期的にバックアップをとっておくと、機種変更や端末の故障のときにも安心です。
         </p>
       </div>
 

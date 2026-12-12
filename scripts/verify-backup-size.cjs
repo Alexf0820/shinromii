@@ -11,7 +11,7 @@ const handler = source.slice(source.indexOf('  async function readBackup('), sou
     for (const size of [9_999_999, 10_000_000, 10_000_001]) {
       let reads = 0, parses = 0, pending = 0, panel = null, message = '', busy = false;
       const saved = JSON.stringify({ mode, value: 'unchanged synthetic data' });
-      const ctx = { running: {current: false}, setBusy(v) {busy=v;}, setMessage(v) {message=v;}, setPending(){pending++;}, setPanel(v){panel=v;}, parseShinromiiBackupJson() {parses++;return {ok:true,backup:{createdAt:'2026-09-14'},storage:{}};}, selected:{size,name:'old-backup.json',async text(){reads++;return '{}';}} };
+      const ctx = { isLockedBackup(){ return false; }, previewRestore(){parses++;pending++;panel="restore";}, running: {current: false}, setBusy(v) {busy=v;}, setMessage(v) {message=v;}, setPending(){pending++;}, setPanel(v){panel=v;}, parseShinromiiBackupJson() {parses++;return {ok:true,backup:{createdAt:'2026-09-14'},storage:{}};}, selected:{size,name:'old-backup.json',async text(){reads++;return '{}';}} };
       vm.createContext(ctx);
       await vm.runInContext(ts.transpileModule(limit + handler + '\nreadBackup(selected)', {compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText, ctx);
       const allowed = size <= 10_000_000;

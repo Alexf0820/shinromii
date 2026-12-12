@@ -1,34 +1,14 @@
 import Link from "next/link";
-import { UiIcon } from "@/components/UiIcon";
+import { FamilySummary } from "@/components/settings/FamilySummary";
 
 export default function SettingsFamilyPage() {
   return (
     <div className="page-stack compact settings-stack">
+      <FamilySummary />
       <section className="panel settings-card-block">
-        <p className="settings-mini-label">無料版での共有方法</p>
-        <p className="settings-card-title">バックアップを渡して共有できます</p>
-        <p className="settings-copy">
-          バックアップを作って、家族に渡すことで共有できます。今の無料版でも、必要なときに受け渡しできます。
-        </p>
-        <div className="settings-family-flow" aria-hidden="true">
-          <span className="settings-family-chip">
-            <UiIcon name="person" className="settings-family-glyph" />
-            あなた
-          </span>
-          <span className="settings-family-arrow">→</span>
-          <span className="settings-family-chip">
-            <UiIcon name="download" className="settings-family-glyph" />
-            バックアップ
-          </span>
-          <span className="settings-family-arrow">→</span>
-          <span className="settings-family-chip">
-            <UiIcon name="person-fill" className="settings-family-glyph" />
-            家族
-          </span>
-        </div>
-        <Link href="/settings/backup" className="action-button">
-          バックアップを作成する
-        </Link>
+        <h2 className="settings-card-title">自分の別の端末に移すとき</h2>
+        <p className="settings-copy">バックアップには相談メモの全文や成績も含まれます。復元すると、移行先のノート全体が置き換わります。写真やPDFは別に保管してください。</p>
+        <Link href="/settings/backup" className="action-button">バックアップと復元</Link>
       </section>
 
       <section className="panel settings-family-benefit-card">

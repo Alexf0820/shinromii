@@ -1,3 +1,4 @@
+import { localDate } from "@/lib/local-date";
 import type { UniversityCandidate } from "@/data/mockData";
 import { createShinromiiId } from "@/lib/shinromii-id";
 import { normalizeUniversityCandidate } from "@/lib/university-candidate";
@@ -11,7 +12,7 @@ function createCandidateId() {
 }
 
 function todayString() {
-  return new Date().toISOString().slice(0, 10);
+  return localDate();
 }
 
 export function createUniversityCandidateDraft(input: {
