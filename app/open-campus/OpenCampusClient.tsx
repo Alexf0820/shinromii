@@ -1,17 +1,17 @@
 "use client";
 
+import { assertUnchanged, mergeRows, tryWrite, writeNotebook, NotebookConflict } from "@/lib/notebook-writes";
+import { localDate } from "@/lib/local-date";
 import { safeExternalUrl } from "@/lib/safe-external-url";
 
 import { validateAttachmentBlob } from "@/lib/attachment-validation";
 
-import { isDemoMode } from "@/lib/shinromii-demo-mode";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { CardActionBar } from "@/components/CardActionBar";
 import { SectionHeader } from "@/components/SectionHeader";
 import { ScoreSelector } from "@/components/ScoreSelector";
 import { UiIcon } from "@/components/UiIcon";
-import { openCampusEvents as initialOpenCampusEvents } from "@/data/mockData";
 import type {
   CampusEvaluation,
   CampusEvaluationEntry,
@@ -35,7 +35,6 @@ import {
 } from "@/lib/shinromii-attachments";
 import {
   loadShinromiiStorage,
-  saveCampusEvaluations,
   saveCampusEvaluationState,
   saveOpenCampusEvents,
 } from "@/lib/shinromii-storage";
@@ -138,7 +137,7 @@ function createId(prefix: string) {
 }
 
 function todayString() {
-  return new Date().toISOString().slice(0, 10);
+  return localDate();
 }
 
 function createEmptyEvaluation(): CampusEvaluation {
@@ -363,7 +362,7 @@ function revokeObjectUrls(urls: string[]) {
 }
 
 export function OpenCampusClient() {
-  const [events, setEvents] = useState<OpenCampusEvent[]>(() => isDemoMode() ? [] : initialOpenCampusEvents);
+  const [events, setEvents] = useState<OpenCampusEvent[]>([]);
   const [campusEvaluators, setCampusEvaluators] = useState<CampusEvaluator[]>(createDefaultCampusEvaluators);
   const [evaluations, setEvaluations] = useState<Record<string, CampusEvaluationEntry[]>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -797,27 +796,37 @@ export function OpenCampusClient() {
     setEvaluationForm(createEmptyEvaluation());
   }
 
-  function persistEventStatus(event: OpenCampusEvent, status: OpenCampusStatus) {
+  async function persistEvents(next: OpenCampusEvent[], removedId?: string) {
+    return tryWrite(current => {
+      const merged = mergeRows(events, next, current.openCampusEvents);
+      if (removedId) assertUnchanged(evaluations[removedId], current.campusEvaluations[removedId]);
+      saveOpenCampusEvents(merged, removedId);
+      const saved = loadShinromiiStorage();
+      setEvents(saved.openCampusEvents);
+      setEvaluations(saved.campusEvaluations);
+      setCampusEvaluators(saved.campusEvaluators);
+    });
+  }
+
+  async function persistEventStatus(event: OpenCampusEvent, status: OpenCampusStatus) {
     const nextEvent = normalizeOpenCampusEvent({
       ...event,
       status,
       updatedAt: todayString(),
     });
     const nextEvents = events.map((item) => (item.id === event.id ? nextEvent : item));
-    setEvents(nextEvents);
-    saveOpenCampusEvents(nextEvents);
-    return nextEvent;
+    return persistEvents(nextEvents);
   }
 
-  function handleAttended(event: OpenCampusEvent) {
+  async function handleAttended(event: OpenCampusEvent) {
     setDirectAttachmentMessage(null);
-    persistEventStatus(event, "参加済み");
+    if (!await persistEventStatus(event, "参加済み")) return;
     openEvaluationChooser(event.id, { scrollToEvaluation: true });
   }
 
-  function handleSkipped(event: OpenCampusEvent) {
+  async function handleSkipped(event: OpenCampusEvent) {
     setDirectAttachmentMessage(null);
-    persistEventStatus(event, "不参加");
+    if (!await persistEventStatus(event, "不参加")) return;
     closeEvaluationEditor();
     setSelectedId(null);
   }
@@ -2429,32 +2438,19 @@ export function OpenCampusClient() {
 
     try {
       const newAttachmentMetas = await persistPendingAttachments(eventId, nextPending);
-      const latestEvents = loadShinromiiStorage().openCampusEvents;
-      const latestEvent = latestEvents.find((event) => event.id === eventId);
-
-      if (!latestEvent) {
-        await rollbackSavedAttachments(newAttachmentMetas.map((attachment) => attachment.id));
-        throw new Error("missing-open-campus-event");
-      }
-
-      const nextEvents = latestEvents.map((event) =>
-        event.id === eventId
-          ? {
-              ...event,
-              attachments: [...event.attachments, ...newAttachmentMetas],
-              updatedAt: todayString(),
-            }
-          : event,
-      );
-
       try {
-        saveOpenCampusEvents(nextEvents);
-      } catch {
-        await rollbackSavedAttachments(newAttachmentMetas.map((attachment) => attachment.id));
-        throw new Error("open-campus-attachment-meta-save-failed");
+        const saved = await writeNotebook(current => {
+          if (!current.openCampusEvents.some(item => item.id === eventId)) throw new NotebookConflict("予定が削除されました。");
+          saveOpenCampusEvents(current.openCampusEvents.map(event => event.id !== eventId ? event : {
+            ...event, attachments: [...event.attachments, ...newAttachmentMetas], updatedAt: todayString(),
+          }));
+          return loadShinromiiStorage().openCampusEvents;
+        });
+        setEvents(saved);
+      } catch (error) {
+        await rollbackSavedAttachments(newAttachmentMetas.map(item => item.id));
+        throw error;
       }
-
-      setEvents(nextEvents);
 
       setEventForm((current) =>
         current.id === eventId
@@ -2481,7 +2477,7 @@ export function OpenCampusClient() {
     }
   }
 
-  function handleAddCampusEvaluator(event: OpenCampusEvent) {
+  async function handleAddCampusEvaluator(event: OpenCampusEvent) {
     const name = newEvaluatorName.trim();
 
     if (!name) {
@@ -2509,8 +2505,11 @@ export function OpenCampusClient() {
       return;
     }
 
-    setCampusEvaluators(nextEvaluator);
-    saveCampusEvaluationState(evaluations, nextEvaluator);
+    if (!await tryWrite(current => {
+      assertUnchanged(campusEvaluators, current.campusEvaluators);
+      saveCampusEvaluationState(current.campusEvaluations, nextEvaluator);
+      setCampusEvaluators(nextEvaluator);
+    })) return;
     openEvaluationEditor(event, newEvaluatorId, nextEvaluatorEntry);
   }
 
@@ -2518,7 +2517,7 @@ export function OpenCampusClient() {
     // The synchronous guard also covers clicks before React renders the disabled button.
     if (attachmentValidationCountRef.current > 0 || isValidatingAttachments) return;
     if (!eventForm.university.trim()) {
-      window.alert("大学名を入力してください。");
+      window.alert("学校名を入力してください。");
       return;
     }
 
@@ -2576,8 +2575,10 @@ export function OpenCampusClient() {
         ? events.map((event) => (event.id === editingEventId ? nextEvent : event))
         : [nextEvent, ...events];
 
-      setEvents(nextEvents);
-      saveOpenCampusEvents(nextEvents);
+      if (!await persistEvents(nextEvents)) {
+        await rollbackSavedAttachments(newAttachmentMetas.map(item => item.id));
+        return;
+      }
 
       const createdAsDone = !editingEventId && nextEvent.status === "参加済み";
 
@@ -2604,7 +2605,7 @@ export function OpenCampusClient() {
     }
   }
 
-  function handleSaveEvaluation() {
+  async function handleSaveEvaluation() {
     if (!editingEvaluationTarget) {
       return;
     }
@@ -2667,26 +2668,27 @@ export function OpenCampusClient() {
       [editingEvaluationTarget.eventId]: nextEventEvaluations,
     };
 
-    setEvaluations(nextEvaluations);
-    saveCampusEvaluationState(nextEvaluations, campusEvaluators);
+    const targetId = editingEvaluationTarget.eventId;
+    if (!await tryWrite(current => {
+      assertUnchanged(events.find(e => e.id === targetId), current.openCampusEvents.find(e => e.id === targetId));
+      assertUnchanged(evaluations[targetId], current.campusEvaluations[targetId]);
+      saveCampusEvaluationState({ ...current.campusEvaluations, [targetId]: nextEvaluations[targetId] }, current.campusEvaluators);
+      setEvaluations(loadShinromiiStorage().campusEvaluations);
+    })) return;
     closeEvaluationEditor();
   }
 
   async function handleDeleteEvent(event: OpenCampusEvent) {
-    const confirmed = window.confirm(`「${event.university} ${event.eventName}」を削除しますか？`);
+    const warning = event.attachments.length ? "\n添付ファイル本体は削除すると元に戻せません。必要なファイルを別に保存してください。" : "";
+    const confirmed = window.confirm(`「${event.university} ${event.eventName}」を削除しますか？${warning}`);
 
     if (!confirmed) {
       return;
     }
 
     const nextEvents = events.filter((item) => item.id !== event.id);
-    const nextEvaluations = { ...evaluations };
-    delete nextEvaluations[event.id];
-
-    setEvents(nextEvents);
-    setEvaluations(nextEvaluations);
-    saveOpenCampusEvents(nextEvents);
-    saveCampusEvaluations(nextEvaluations);
+    // The undo slot must describe the state before the whole action.
+    if (!await persistEvents(nextEvents, event.id)) return;
 
     if (selectedId === event.id) {
       setSelectedId(null);
@@ -2720,7 +2722,7 @@ export function OpenCampusClient() {
       return;
     }
 
-    const confirmed = window.confirm(`添付ファイル「${meta.name}」を削除しますか？`);
+    const confirmed = window.confirm(`添付ファイル「${meta.name}」を削除しますか？ 本体は復元できません。`);
 
     if (!confirmed) {
       return;
@@ -2737,8 +2739,7 @@ export function OpenCampusClient() {
     );
     const preview = attachmentPreviews[meta.id];
 
-    setEvents(nextEvents);
-    saveOpenCampusEvents(nextEvents);
+    if (!await persistEvents(nextEvents)) return;
 
     if (preview?.objectUrl) {
       URL.revokeObjectURL(preview.objectUrl);
@@ -2771,6 +2772,16 @@ export function OpenCampusClient() {
     }
   }
 
+  function openDocumentLink(url: string) {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
   async function openAttachment(meta: OpenCampusAttachmentMeta) {
     try {
       const preview = attachmentPreviews[meta.id];
@@ -2786,11 +2797,7 @@ export function OpenCampusClient() {
       }
 
       if (preview?.objectUrl) {
-        const opened = window.open(preview.objectUrl, "_blank", "noopener,noreferrer");
-
-        if (!opened) {
-          window.alert("添付ファイルを開けませんでした。ブラウザ設定を確認してください。");
-        }
+        openDocumentLink(preview.objectUrl);
 
         return;
       }
@@ -2805,11 +2812,7 @@ export function OpenCampusClient() {
       const objectUrl = URL.createObjectURL(await validateAttachmentBlob(blob, meta.name));
       objectUrlsRef.current.push(objectUrl);
 
-      const opened = window.open(objectUrl, "_blank", "noopener,noreferrer");
-
-      if (!opened) {
-        window.alert("添付ファイルを開けませんでした。ポップアップ設定を確認してください。");
-      }
+      openDocumentLink(objectUrl);
 
       window.setTimeout(() => {
         URL.revokeObjectURL(objectUrl);
@@ -2838,7 +2841,7 @@ export function OpenCampusClient() {
       <section className="list-section">
         <div className="list-section-head">
           <div className="list-section-copy">
-            <h2 className="list-section-title">これから行く予定</h2>
+            <h2 className="list-section-title">参加予定・参加の確認</h2>
             <p className="list-section-note">
               {plannedEvents.length > 0 ? `${plannedEvents.length}件` : "検討中・予約済み"}
             </p>
@@ -2860,7 +2863,7 @@ export function OpenCampusClient() {
         <div className="oc-list">
           {plannedEvents.length === 0 ? (
             <div className="empty-state">
-              <p className="item-title small">まだ予定OCはありません</p>
+              <p className="item-title small">これからの見学予定はありません</p>
               <p className="muted-text">右上の＋から追加できます。</p>
             </div>
           ) : (
@@ -2895,7 +2898,7 @@ export function OpenCampusClient() {
         <div className="oc-list">
           {completedEvents.length === 0 ? (
             <div className="empty-state">
-              <p className="item-title small">まだ参加済みOCはありません</p>
+              <p className="item-title small">参加の記録はまだありません</p>
               <p className="muted-text">状態を「参加済み」にするとここへ移動します。</p>
             </div>
           ) : (

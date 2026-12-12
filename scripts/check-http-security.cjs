@@ -7,7 +7,8 @@ let log='';server.stdout.on('data',x=>log+=x);server.stderr.on('data',x=>log+=x)
  const base='http://127.0.0.1:3198';let ready=false;
  for(let i=0;i<60;i++){if(startupError||server.exitCode!==null)throw startupError??new Error('Server exited before readiness: '+log);try {if(log.includes('Ready in') && (await fetch(base)).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,250));}
  if(!ready)throw new Error('Local server unavailable: '+log);
- const page=await fetch(base);assert.match(await page.text(),/Ver\.1\.06/);
+ const page=await fetch(base);const version = require("node:fs").readFileSync("lib/app-version.ts","utf8").match(/APP_VERSION = "([0-9.]+)"/)[1];
+ assert.ok((await page.text()).includes("Ver."+version));
  for(const [key,value] of [['x-frame-options','DENY'],['x-content-type-options','nosniff'],['referrer-policy','no-referrer']])assert.equal(page.headers.get(key),value);
  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/);
  assert.match(page.headers.get('content-security-policy'),/script-src-attr 'none'/);

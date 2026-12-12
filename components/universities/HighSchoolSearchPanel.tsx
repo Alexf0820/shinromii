@@ -9,7 +9,7 @@ import {
 } from "@/lib/high-school-master";
 
 export function HighSchoolSearchPanel({ onRegister, onCancel }: {
-  onRegister: (candidate: UniversityCandidate) => boolean;
+  onRegister: (candidate: UniversityCandidate) => boolean | Promise<boolean>;
   onCancel?: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -20,7 +20,7 @@ export function HighSchoolSearchPanel({ onRegister, onCancel }: {
   const options = school ? programsForSchool(school.code) : [];
   const hits = searchHighSchools(query);
 
-  function register(program?: SchoolProgram) {
+  async function register(program?: SchoolProgram) {
     const name = school?.name ?? query.trim();
     if (!name) return;
     const draft = highSchoolDraft(name, school ?? undefined, program);
@@ -28,7 +28,7 @@ export function HighSchoolSearchPanel({ onRegister, onCancel }: {
       draft.faculty = department.trim();
       draft.department = course.trim();
     }
-    if (onRegister(draft)) {
+    if (await onRegister(draft)) {
       setSchool(null);
       setManual(false);
       setQuery("");

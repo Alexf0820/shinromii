@@ -1,3 +1,4 @@
+import { localDate } from "@/lib/local-date";
 import type {
   CampusEvaluation,
   CampusEvaluationEntry,
@@ -94,7 +95,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function todayString() {
-  return new Date().toISOString().slice(0, 10);
+  return localDate();
 }
 
 export function lookForLabel(id: string) {

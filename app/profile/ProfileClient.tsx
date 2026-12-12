@@ -1,5 +1,6 @@
 "use client";
 
+import { assertUnchanged, tryWrite } from "@/lib/notebook-writes";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ProfileFields } from "@/components/ProfileFields";
@@ -49,9 +50,12 @@ export function ProfileClient() {
     return [...selected, profile.interestNote].filter(Boolean);
   }, [profile.interestFields, profile.interestNote]);
 
-  function handleSave() {
+  async function handleSave() {
     const next = normalizeUserProfile(draft);
-    saveUserProfile(next);
+    if (!await tryWrite(current => {
+      assertUnchanged(profile, normalizeUserProfile(current.profile));
+      saveUserProfile(next);
+    })) return;
     setProfile(next);
     setDraft(next);
     setEditing(false);

@@ -1,5 +1,7 @@
 "use client";
 
+import { assertUnchanged, tryWrite, NotebookConflict } from "@/lib/notebook-writes";
+import { localDate } from "@/lib/local-date";
 import { safeExternalUrl } from "@/lib/safe-external-url";
 
 import { highSchoolMaster, programLabel, programsForSchool, programSources } from "@/lib/high-school-master";
@@ -63,7 +65,7 @@ function createCandidateId() {
 }
 
 function todayString() {
-  return new Date().toISOString().slice(0, 10);
+  return localDate();
 }
 
 function createEmptyForm(): CandidateFormState {
@@ -239,34 +241,21 @@ export function UniversityCandidatesClient() {
     setForm(createEmptyForm());
   }
 
-  function persistCandidate(nextCandidate: UniversityCandidate, replaceId?: string) {
-    const current = loadShinromiiStorage().universityCandidates;
-    const duplicate = current.some(
-      (item) => item.id !== replaceId && isSameUniversityFaculty(item, nextCandidate),
-    );
-
-    if (duplicate) {
-      window.alert("同じ学校・専攻の候補がすでにあります。");
-      return false;
-    }
-
-    if (replaceId && !current.some(item => item.id === replaceId)) {
-      setCandidates(current);
-      closeEditor();
-      window.alert("この候補はすでに削除されています。");
-      return false;
-    }
-    const nextCandidates = replaceId
-      ? current.map((item) => (item.id === replaceId ? nextCandidate : item))
-      : [nextCandidate, ...current];
-
-    saveUniversityCandidates(nextCandidates);
-    setCandidates(nextCandidates);
-    setSelectedId(nextCandidate.id);
-    return true;
+  async function persistCandidate(nextCandidate: UniversityCandidate, replaceId?: string) {
+    return tryWrite(({ universityCandidates: current }) => {
+      if (current.some(item => item.id !== replaceId && isSameUniversityFaculty(item, nextCandidate))) {
+        throw new NotebookConflict("同じ学校・専攻の候補がすでにあります。");
+      }
+      if (replaceId) assertUnchanged(candidates.find(item => item.id === replaceId), current.find(item => item.id === replaceId));
+      saveUniversityCandidates(replaceId
+        ? current.map(item => item.id === replaceId ? nextCandidate : item)
+        : [nextCandidate, ...current]);
+      setCandidates(loadShinromiiStorage().universityCandidates);
+      setSelectedId(nextCandidate.id);
+    });
   }
 
-  function handleSave() {
+  async function handleSave() {
     if (form.url.trim() && !safeExternalUrl(form.url)) {
       window.alert("URLは http:// または https:// から始まるWebページを入力してください。");
       return;
@@ -328,23 +317,26 @@ export function UniversityCandidatesClient() {
       masterSourceUrl: keepSnapshot ? existing?.masterSourceUrl : universityMasterId ? source?.sourceUrl : undefined,
     });
 
-    if (!persistCandidate(nextCandidate, editingId ?? undefined)) {
+    if (!await persistCandidate(nextCandidate, editingId ?? undefined)) {
       return;
     }
 
     closeEditor();
   }
 
-  function handleDelete(candidate: UniversityCandidate) {
+  async function handleDelete(candidate: UniversityCandidate) {
     const confirmed = window.confirm(`「${candidate.university} ${candidate.faculty}」を削除しますか？`);
 
     if (!confirmed) {
       return;
     }
 
-    const nextCandidates = loadShinromiiStorage().universityCandidates.filter((item) => item.id !== candidate.id);
-    saveUniversityCandidates(nextCandidates);
-    setCandidates(nextCandidates);
+    if (!await tryWrite(({ universityCandidates: current }) => {
+      assertUnchanged(candidate, current.find(item => item.id === candidate.id));
+      const next = current.filter(item => item.id !== candidate.id);
+      saveUniversityCandidates(next);
+      setCandidates(next);
+    })) return;
 
     if (selectedId === candidate.id) {
       setSelectedId(null);
@@ -637,8 +629,8 @@ export function UniversityCandidatesClient() {
     return () => window.cancelAnimationFrame(frame);
   }, [openEditorKey, pendingEditScrollId]);
 
-  function registerCandidate(candidate: UniversityCandidate) {
-    if (!persistCandidate(candidate)) return false;
+  async function registerCandidate(candidate: UniversityCandidate) {
+    if (!await persistCandidate(candidate)) return false;
     closeEditor();
     return true;
   }

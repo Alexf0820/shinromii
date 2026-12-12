@@ -15,7 +15,7 @@ import {
 type SearchStep = "search" | "faculties" | "manual";
 
 type UniversitySearchPanelProps = {
-  onRegister: (candidate: UniversityCandidate) => boolean;
+  onRegister: (candidate: UniversityCandidate) => boolean | Promise<boolean>;
   onCancel?: () => void;
   showCancel?: boolean;
   /** 指定すると、手入力は呼び出し側の既存フォームを開く */
@@ -44,8 +44,8 @@ export function UniversitySearchPanel({
     setManualFaculty("");
   }
 
-  function register(candidate: UniversityCandidate) {
-    if (!onRegister(candidate)) {
+  async function register(candidate: UniversityCandidate) {
+    if (!await onRegister(candidate)) {
       return;
     }
 

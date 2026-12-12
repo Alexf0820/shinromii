@@ -1,3 +1,4 @@
+import { writeNotebook } from "@/lib/notebook-writes";
 import { loadAutosaveHistory } from "@/lib/shinromii-autosave";
 import {
   hasExistingShinromiiInstallation,
@@ -19,7 +20,7 @@ const localShinromiiStorageRepository: ShinromiiStorageRepository = {
     return options?.mode === "readonly" ? readShinromiiStorageSnapshot() : loadShinromiiStorage();
   },
   async saveStorage(next: ShinromiiStorage) {
-    saveShinromiiStorage(next);
+    await writeNotebook(() => saveShinromiiStorage(next));
   },
   async hasExistingInstallation() {
     return hasExistingShinromiiInstallation();

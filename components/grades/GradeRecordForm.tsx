@@ -8,7 +8,7 @@ import { SectionHeader } from "@/components/SectionHeader";
 import type { GradeSchoolYear } from "@/data/mockData";
 import {
   applyGradeScoreInput,
-  GRADE_SCHOOL_YEAR_OPTIONS,
+  GRADE_SCHOOL_YEAR_OPTIONS, JUNIOR_YEAR_OPTIONS,
   gradeFormScoreNote,
   type GradeFormState,
 } from "@/lib/grade-form";
@@ -60,7 +60,7 @@ export function GradeRecordForm({
               value={form.schoolYear}
               onChange={(event) => update("schoolYear", event.target.value as GradeSchoolYear)}
             >
-              {GRADE_SCHOOL_YEAR_OPTIONS.map((option) => (
+              {(form.schoolYear.startsWith("中") ? JUNIOR_YEAR_OPTIONS : GRADE_SCHOOL_YEAR_OPTIONS).map((option) => (
                 <option key={option} value={option}>
                   {option}
                 </option>

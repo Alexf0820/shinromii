@@ -16,6 +16,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { ProgressionStageBadge } from "@/components/ProgressionStageBadge";
 import { SettingsLink } from "@/components/SettingsLink";
 import { UiIcon } from "@/components/UiIcon";
+import { localDate } from "@/lib/local-date";
 import { recentItems } from "@/data/mockData";
 import { BackupFileActions } from "@/components/BackupFileActions";
 import {
@@ -131,7 +132,7 @@ export function HomeClient() {
     }
 
     return storage.openCampusEvents.filter(
-      (item) => item.status === "検討中" || item.status === "予約済み",
+      (item) => (item.status === "検討中" || item.status === "予約済み") && (!item.eventDate || item.eventDate >= localDate()),
     ).length;
   }, [storage]);
 
@@ -206,7 +207,12 @@ export function HomeClient() {
       return;
     }
 
-    await storageRepository.saveStorage(restored);
+    try {
+      await storageRepository.saveStorage(restored);
+    } catch {
+      setDataManagementMessage("復元できませんでした。空き容量を確認してからもう一度お試しください。");
+      return;
+    }
     setStorage(restored);
     setAutosaveHistory(await storageRepository.loadAutosaveHistory());
     setDataManagementMessage("自動保存の履歴から復元しました。");

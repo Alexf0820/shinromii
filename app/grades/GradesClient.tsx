@@ -1,9 +1,9 @@
 "use client";
+import { mergeRows, NotebookConflict, tryWrite, assertUnchanged } from "@/lib/notebook-writes";
 import { summarizeReferenceGrades, formatReferenceAverage as formatAverage, sameGradeSubject } from "@/lib/reference-grades";
 import { GradeReferenceInfo, GradeReferenceNotice } from "@/components/GradeReferenceNotice";
 
 import { normalizePeriodSystem, resolveGradePeriod, gradePeriodLabel, activePeriodIds, PERIOD_IDS, type GradePeriodSystem } from "@/lib/grade-periods";
-import { isDemoMode } from "@/lib/shinromii-demo-mode";
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { CardActionBar } from "@/components/CardActionBar";
@@ -11,7 +11,6 @@ import { SchoolTemplateButton } from "@/components/grades/SchoolTemplateButton";
 import { GradeRecordForm } from "@/components/grades/GradeRecordForm";
 import { QualificationRecordForm } from "@/components/grades/QualificationRecordForm";
 import { UiIcon } from "@/components/UiIcon";
-import { gradeRecords as initialGradeRecords, qualifications as initialQualifications } from "@/data/mockData";
 import type {
   GradeRecord,
   GradeSchoolYear,
@@ -28,7 +27,7 @@ import {
 import { examCount, examTotal, normalizeExamScores } from "@/lib/grading-rule";
 import {
   buildGradeRecord,
-  createEmptyGradeForm,
+  currentGradeYear, createEmptyGradeForm,
   formFromGradeRecord,
   type GradeFormState,
 } from "@/lib/grade-form";
@@ -53,6 +52,9 @@ function handleCardKeyActivate(event: KeyboardEvent, action: () => void) {
 }
 
 const schoolYearRank: Record<GradeSchoolYear, number> = {
+  中1: -2,
+  中2: -1,
+  中3: 0,
   高1: 1,
   高2: 2,
   高3: 3,
@@ -138,8 +140,8 @@ export function GradesClient() {
   const [periodSystem, setPeriodSystem] = useState<GradePeriodSystem>("three-term");
   const [subjectRevision, setSubjectRevision] = useState(0);
   const [activeTab, setActiveTab] = useState<GradesTab>("grades");
-  const [gradeRecords, setGradeRecords] = useState<GradeRecord[]>(() => isDemoMode() ? [] : initialGradeRecords);
-  const [qualifications, setQualifications] = useState<QualificationRecord[]>(() => isDemoMode() ? [] : initialQualifications);
+  const [gradeRecords, setGradeRecords] = useState<GradeRecord[]>([]);
+  const [qualifications, setQualifications] = useState<QualificationRecord[]>([]);
   const [selectedGradeId, setSelectedGradeId] = useState<string | null>(null);
   const [gradeEditingId, setGradeEditingId] = useState<string | null>(null);
   const [selectedQualificationId, setSelectedQualificationId] = useState<string | null>(null);
@@ -205,7 +207,7 @@ export function GradesClient() {
     setIsCreatingGrade(true);
     setGradeEditingId(null);
     setPendingGradeEditScrollId(null);
-    setGradeForm(createEmptyGradeForm());
+    setGradeForm({ ...createEmptyGradeForm(), schoolYear: currentGradeYear(loadShinromiiStorage().profile) });
   }
 
   function openEditGrade(record: GradeRecord) {
@@ -221,10 +223,31 @@ export function GradesClient() {
     setIsCreatingGrade(false);
     setGradeEditingId(null);
     setPendingGradeEditScrollId(null);
-    setGradeForm(createEmptyGradeForm());
+    setGradeForm({ ...createEmptyGradeForm(), schoolYear: currentGradeYear(loadShinromiiStorage().profile) });
   }
 
-  function handleSaveGrade() {
+  async function persistGradeRecords(next: typeof gradeRecords) {
+    return tryWrite(current => {
+      const rows = mergeRows(gradeRecords, next, current.gradeRecords);
+      assertUnchanged(periodSystem, normalizePeriodSystem(current.gradePeriodSystem));
+      const changed = rows.filter(row => !gradeRecords.includes(row) && !current.gradeRecords.includes(row));
+      if (changed.some(row => rows.some(other => row.id !== other.id && sameGradeSubject(row, other)))) {
+        throw new NotebookConflict("同じ科目が別のタブで登録されました。最新の成績を確認してください。");
+      }
+      saveGradeRecords(rows);
+      setGradeRecords(loadShinromiiStorage().gradeRecords);
+    });
+  }
+
+  async function persistQualifications(next: typeof qualifications) {
+    return tryWrite(current => {
+      const rows = mergeRows(qualifications, next, current.qualifications);
+      saveQualifications(rows);
+      setQualifications(loadShinromiiStorage().qualifications);
+    });
+  }
+
+  async function handleSaveGrade() {
     const currentRecord = gradeEditingId
       ? gradeRecords.find((item) => item.id === gradeEditingId) ?? null
       : null;
@@ -248,12 +271,11 @@ export function GradesClient() {
       ? gradeRecords.map((item) => (item.id === gradeEditingId ? nextRecord : item))
       : [nextRecord, ...gradeRecords];
 
-    setGradeRecords(nextRecords);
-    saveGradeRecords(nextRecords);
+    if (!await persistGradeRecords(nextRecords)) return;
     closeGradeEditor();
   }
 
-  function handleDeleteGrade(record: GradeRecord) {
+  async function handleDeleteGrade(record: GradeRecord) {
     const confirmed = window.confirm(
       `「${record.schoolYear} ${gradePeriodLabel(resolveGradePeriod(record), periodSystem)} ${record.subject}」を削除しますか？`,
     );
@@ -263,8 +285,7 @@ export function GradesClient() {
     }
 
     const nextRecords = gradeRecords.filter((item) => item.id !== record.id);
-    setGradeRecords(nextRecords);
-    saveGradeRecords(nextRecords);
+    if (!await persistGradeRecords(nextRecords)) return;
 
     if (selectedGradeId === record.id) {
       setSelectedGradeId(null);
@@ -301,7 +322,7 @@ export function GradesClient() {
     setQualificationForm(createEmptyQualificationForm());
   }
 
-  function handleSaveQualification() {
+  async function handleSaveQualification() {
     const currentRecord = qualificationEditingId
       ? qualifications.find((item) => item.id === qualificationEditingId) ?? null
       : null;
@@ -310,7 +331,7 @@ export function GradesClient() {
       existing: currentRecord,
     });
 
-    if (!nextRecord || !activePeriodIds(periodSystem).includes(gradeForm.term)) {
+    if (!nextRecord) {
       window.alert("資格名と級・スコアを入力してください。");
       return;
     }
@@ -319,12 +340,11 @@ export function GradesClient() {
       ? qualifications.map((item) => (item.id === qualificationEditingId ? nextRecord : item))
       : [nextRecord, ...qualifications];
 
-    setQualifications(nextQualifications);
-    saveQualifications(nextQualifications);
+    if (!await persistQualifications(nextQualifications)) return;
     closeQualificationEditor();
   }
 
-  function handleDeleteQualification(record: QualificationRecord) {
+  async function handleDeleteQualification(record: QualificationRecord) {
     const confirmed = window.confirm(`「${record.name} ${record.scoreOrLevel}」を削除しますか？`);
 
     if (!confirmed) {
@@ -332,8 +352,7 @@ export function GradesClient() {
     }
 
     const nextQualifications = qualifications.filter((item) => item.id !== record.id);
-    setQualifications(nextQualifications);
-    saveQualifications(nextQualifications);
+    if (!await persistQualifications(nextQualifications)) return;
 
     if (qualificationEditingId === record.id) {
       closeQualificationEditor();
@@ -726,7 +745,12 @@ export function GradesClient() {
               <select className="text-input" value={periodSystem} onChange={event => {
                 if (!window.confirm("成績期間の表示と集計対象を変更します。保存済みの評定は書き換えません。2学期制では3学期の記録を保持したまま集計から除外します。変更しますか？")) return;
                 const next = normalizePeriodSystem(event.target.value);
-                saveGradePeriodSystem(next); setPeriodSystem(next); closeGradeEditor();
+                void tryWrite(current => {
+                  assertUnchanged(periodSystem, normalizePeriodSystem(current.gradePeriodSystem));
+                  saveGradePeriodSystem(next);
+                  setPeriodSystem(next);
+                  closeGradeEditor();
+                });
               }}>
                 <option value="three-term">3学期制（1学期 / 2学期 / 3学期）</option>
                 <option value="two-term">2学期制（前期 / 後期）</option>
@@ -766,7 +790,7 @@ export function GradesClient() {
             <div className="grades-section-head">
               <div className="grades-section-copy">
                 <h2 className="grades-section-title">学年・学期ごとの記録</h2>
-                <p className="grades-section-note">高3から高1の順で表示</p>
+                <p className="grades-section-note">新しい学年から順に表示</p>
               </div>
               <button
                 type="button"

@@ -1,13 +1,13 @@
 "use client";
 
-import { isDemoMode } from "@/lib/shinromii-demo-mode";
+import { mergeRows, saveProblem, writeNotebook } from "@/lib/notebook-writes";
+import { localDate } from "@/lib/local-date";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { CardActionBar } from "@/components/CardActionBar";
 import { SectionHeader } from "@/components/SectionHeader";
 import { ScoreSelector } from "@/components/ScoreSelector";
 import { UiIcon } from "@/components/UiIcon";
-import { aiNotes as initialAiNotes } from "@/data/mockData";
 import type { AiNote, AiProvider, ConsultationSourceKind } from "@/data/mockData";
 import { createShinromiiId } from "@/lib/shinromii-id";
 import {
@@ -53,7 +53,7 @@ function createId() {
 }
 
 function todayString() {
-  return new Date().toISOString().slice(0, 10);
+  return localDate();
 }
 
 function createEmptyForm(): FormState {
@@ -132,7 +132,7 @@ function formatNoteSource(note: AiNote) {
 }
 
 export function AiNotesClient() {
-  const [notes, setNotes] = useState<AiNote[]>(() => isDemoMode() ? [] : initialAiNotes);
+  const [notes, setNotes] = useState<AiNote[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isCreating, setIsCreating] = useState(false);
@@ -214,6 +214,7 @@ export function AiNotesClient() {
   }
 
   function closeEditor() {
+    setSaveError("");
     setIsCreating(false);
     setEditingId(null);
     setPendingEditScrollId(null);
@@ -227,7 +228,30 @@ export function AiNotesClient() {
     }));
   }
 
-  function handleSave() {
+  const [saveError, setSaveError] = useState("");
+  const writing = useRef(false);
+
+  async function persistNotes(next: AiNote[]) {
+    if (writing.current) return false;
+    writing.current = true;
+    try {
+      const saved = await writeNotebook(current => {
+        saveAiNotes(mergeRows(notes, next, current.aiNotes));
+        return loadShinromiiStorage().aiNotes;
+      });
+      setNotes(saved);
+      setSaveError("");
+      return true;
+    } catch (error) {
+      if (isCreating || editingId) setSaveError(saveProblem(error));
+      else window.alert(saveProblem(error));
+      return false;
+    } finally {
+      writing.current = false;
+    }
+  }
+
+  async function handleSave() {
     if (!form.title.trim() || !form.answerBody.trim() || !form.summary.trim()) {
       window.alert("タイトル、相談して分かったこと、要約メモは入力してください。");
       return;
@@ -266,13 +290,12 @@ export function AiNotesClient() {
       ? notes.map((item) => (item.id === editingId ? nextNote : item))
       : [nextNote, ...notes];
 
-    setNotes(nextNotes);
+    if (!await persistNotes(nextNotes)) return;
     setSelectedId(nextNote.id);
-    saveAiNotes(nextNotes);
     closeEditor();
   }
 
-  function handleDelete(note: AiNote) {
+  async function handleDelete(note: AiNote) {
     const confirmed = window.confirm(`「${note.title}」を削除しますか？`);
 
     if (!confirmed) {
@@ -280,8 +303,7 @@ export function AiNotesClient() {
     }
 
     const nextNotes = notes.filter((item) => item.id !== note.id);
-    setNotes(nextNotes);
-    saveAiNotes(nextNotes);
+    if (!await persistNotes(nextNotes)) return;
 
     if (selectedId === note.id) {
       setSelectedId(null);
@@ -550,6 +572,16 @@ export function AiNotesClient() {
             />
           </label>
 
+          {saveError && <div className="save-error" role="alert">
+            <p>{saveError}</p>
+            <button className="card-action" type="button" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText([form.consultedAt, form.title, form.consultationBody, form.answerBody,
+                  form.summary, form.relatedSchool, form.freeNote].join("\n"));
+                setSaveError("入力内容をコピーしました。保存は完了していません。");
+              } catch { setSaveError("自動コピーできません。入力欄の文字を選択してコピーしてください。"); }
+            }}>入力をコピー</button>
+          </div>}
           <div className="action-row">
             <button type="button" className="action-button primary" onClick={handleSave}>
               保存する

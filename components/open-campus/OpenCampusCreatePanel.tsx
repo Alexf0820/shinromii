@@ -1,5 +1,6 @@
 "use client";
 
+import { localDate } from "@/lib/local-date";
 import { useState } from "react";
 import { CampusEvaluationForm } from "@/components/open-campus/CampusEvaluationForm";
 import { SectionHeader } from "@/components/SectionHeader";
@@ -87,7 +88,7 @@ export function OpenCampusCreatePanel({
       return;
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDate();
     const nextEntry = normalizeCampusEvaluationEntry({
       ...normalizeCampusEvaluation(evaluationForm),
       id: createShinromiiId("oc-eval"),
