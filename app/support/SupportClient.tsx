@@ -11,7 +11,7 @@ export function SupportClient() {
   return (
     <InfoArticle>
       <p>
-        SHINROMiiは、進路について考える高校生と家族が、気軽に使えるサービスを目指して開発しています。
+        SHINROMiiは、進路について考える中高生と家族が、気軽に使えるサービスを目指して開発しています。
       </p>
       <p>SHINROMiiを気に入っていただけたら、開発を応援してもらえるとうれしいです。</p>
       <InfoEmptyCard icon="heart">

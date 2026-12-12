@@ -1152,7 +1152,7 @@ export function OpenCampusClient() {
         <div className="form-stack">
           {isCreate ? (
             <div className="field-block">
-              <span className="field-label">このOCは？</span>
+              <span className="field-label">参加状況</span>
               <div className="oc-intent-toggle">
                 <button
                   type="button"

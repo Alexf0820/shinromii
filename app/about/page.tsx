@@ -14,7 +14,7 @@ export default function AboutPage() {
         </p>
         <div className="info-intro-copy">
           <p>
-            SHINROMiiは、高校生本人と家族が、進路についての情報をまとめて整理するためのサービスです。
+            SHINROMiiは、中高生本人と家族が、進路についての情報をまとめて整理するためのサービスです。
           </p>
           <p>進路情報をあちこちに散らさず、あとから振り返れる自分の進路ノートとして使えます。</p>
         </div>
@@ -23,7 +23,7 @@ export default function AboutPage() {
         items={[
           "成績・評定の記録",
           "資格・検定の整理",
-          "気になる大学・学部の整理",
+          "気になる高校・大学の候補の整理",
           "オープンキャンパスの記録",
           "AIに相談した内容の保存",
         ]}
@@ -48,7 +48,7 @@ export default function AboutPage() {
           },
           {
             icon: "university-fill",
-            title: "高校生活の進路整理をサポート",
+            title: "中学・高校での進路選びをサポート",
             text: "成績から学校候補まで、進路の記録をひとつに残せます。",
           },
         ]}

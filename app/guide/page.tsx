@@ -17,12 +17,12 @@ export default function GuidePage() {
           {
             icon: "grades-fill",
             title: "成績・資格を記録",
-            text: "評定や資格・検定を、あとから見返せるように残します。",
+            text: "中学・高校の評定や資格を記録できます。学年を確認して入力しましょう。",
           },
           {
             icon: "university-fill",
-            title: "気になる大学を追加",
-            text: "気になる大学・学部を追加して、候補を整理します。",
+            title: "気になる学校を追加",
+            text: "高校・学科や大学・学部の候補を整理します。募集情報が未確認のときは学校の最新要項を確認してください。",
           },
           {
             icon: "campus",
