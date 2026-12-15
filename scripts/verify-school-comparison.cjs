@@ -42,6 +42,30 @@ async function run() {
   assert.equal(comparisonFacts({ ...first, masterAcademicYear: "2025" }).admission, false);
   assert.equal(comparisonFacts({ ...high, masterSourceUrl: "javascript:noop" }).url, undefined);
 
+  // Separate directory editions from recruitment years, without using live schools or changing the catalog.
+  const roster = { name: "都立架空高校", code: "test-high" };
+  const directory = "https://example.org/schools";
+  const source = { year: "2027", url: "https://example.org/enroll", checkedAt: "2026-10-08" };
+  const program = { source: "guide", schedule: "全日制", department: "工芸科", course: "造形" };
+  const { comparisonFacts: facts } = runtime({}, {
+    "@/lib/high-school-master": {
+      highSchoolMaster: { schools: [roster], asOf: "2026-05-01", sourceUrl: directory },
+      programsForSchool: () => [program], programSources: { guide: source },
+    },
+  }).load("@/lib/comparison-facts");
+  const known = { ...high, university: roster.name, highSchoolCode: roster.code, masterAcademicYear: "2026",
+    masterSourceUrl: directory, masterCheckedAt: "2026-05-10" };
+  assert.equal(facts(known).admission, false);
+  assert.equal(facts(known).url, directory);
+  const recruitment = { ...known, studySchedule: program.schedule, faculty: program.department,
+    department: program.course, masterSourceUrl: source.url, masterAcademicYear: source.year, masterCheckedAt: source.checkedAt };
+  assert.equal(facts(recruitment).admission, true);
+  assert.equal(facts(recruitment).checkedAt, source.checkedAt);
+  assert.equal(facts(recruitment).url, source.url);
+  assert.equal(facts({ ...recruitment, masterAcademicYear: "2025" }).url, undefined);
+  assert.equal(facts({ ...recruitment, department: "別コース" }).admission, false);
+  assert.equal(facts({ ...recruitment, masterSourceUrl: "https://example.org/elsewhere" }).url, undefined);
+
   store.saveUniversityCandidates([first, second]);
   const [a, b] = store.loadShinromiiStorage().universityCandidates;
   const pair = orientComparison(undefined, a.id, b.id);

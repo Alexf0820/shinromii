@@ -49,7 +49,7 @@ export function orientComparison(saved: SchoolComparison | undefined, a: string,
 
 export function hasNotes(pair: SchoolComparison) {
   return [pair.left, pair.right].some(side =>
-    [side.student, side.guardian].some(notes => Object.values(notes).some(value => value.trim())),
+    [side.student, side.guardian].some(notes => [notes.commute, notes.learning, notes.questions].some(value => value.trim())),
   );
 }
 

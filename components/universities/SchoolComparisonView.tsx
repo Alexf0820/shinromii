@@ -162,7 +162,7 @@ function SchoolFacts({ schools }: { schools: [Candidate, Candidate] }) {
   return (
     <section className="compare-card compare-facts" aria-label="登録時の学校情報">
       <div className="compare-columns">
-        {schools.map((school, i) => (
+        {schools.map(school => (
           <div key={school.id}>
             <h3>{school.university}</h3>
             <p>{programName(school) || "学部・学科未選択"}</p>
@@ -206,7 +206,8 @@ function ComparisonEditor({ schools, saved, onSelect, onSaved }: {
   const [message, setMessage] = useState(saved ? "保存したメモを開きました。" : "");
   const [error, setError] = useState("");
   const dirty = JSON.stringify(original) !== JSON.stringify(draft);
-  const canSave = dirty && hasNotes(draft);
+  const empty = !hasNotes(draft);
+  const canSave = dirty && !empty;
   const openedSaved = useRef(!!saved);
   const writing = useRef(false);
 
@@ -317,9 +318,13 @@ function ComparisonEditor({ schools, saved, onSelect, onSaved }: {
           <button className="compare-primary" disabled={busy || !canSave} onClick={() => persist(false)}>
             {busy ? "処理中…" : "2人分のメモを保存"}
           </button>
-          <p role="status">{message || (dirty && !error ? "未保存の変更があります。" : "")}</p>
+          <p role="status">{message || (dirty && !error
+            ? empty && saved ? "すべて消すには「比較メモを削除」を選んでください。"
+              : empty ? "メモを1つ以上入力してください。" : "未保存の変更があります。"
+            : "")}</p>
           {error && <p role="alert" className="compare-warning">{error}</p>}
-          <p className="compare-help">このブラウザに保存します。候補を選び直しても保存したメモは残ります。家族用のまとめには含まれません。</p>
+          <p className="compare-help">このブラウザに保存します。学校を選び直してもメモは残ります。共有URLや家族用のまとめには含まれません。控えファイルには含まれます。</p>
+          {saved && !dirty && <button className="compare-link" disabled={busy} onClick={() => leave(null)}>候補一覧に戻る</button>}
           {saved && <button className="action-button danger" disabled={busy} onClick={() => persist(true)}>比較メモを削除</button>}
         </div>
       </section>

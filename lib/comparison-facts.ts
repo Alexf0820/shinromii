@@ -23,6 +23,9 @@ export function comparisonFacts(c: UniversityCandidate) {
       programSources[p.source].url === saved,
     );
     if (program) return { year, checkedAt, admission: true, url: saved, title: "募集資料" };
+    if (year !== highSchoolMaster.asOf.slice(0, 4) || (saved && saved !== highSchoolMaster.sourceUrl)) {
+      return unverified;
+    }
     return { ...unverified, url: highSchoolMaster.sourceUrl, title: "学校名簿" };
   }
   const university = findUniversityMasterById(c.universityMasterId ?? "");
