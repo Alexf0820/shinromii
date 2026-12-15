@@ -5,6 +5,8 @@ import { localDate } from "@/lib/local-date";
 import { safeExternalUrl } from "@/lib/safe-external-url";
 
 import { highSchoolMaster, programLabel, programsForSchool, programSources } from "@/lib/high-school-master";
+import { ComparisonEntry, SchoolComparisonView } from "@/components/universities/SchoolComparisonView";
+import { includesCandidate, type SchoolComparison } from "@/lib/school-comparison";
 import { HighSchoolSearchPanel } from "@/components/universities/HighSchoolSearchPanel";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -25,6 +27,7 @@ import {
 import {
   loadShinromiiStorage,
   loadUniversitySortOrder,
+  saveShinromiiStorage,
   saveUniversityCandidates,
   saveUniversitySortOrder,
 } from "@/lib/shinromii-storage";
@@ -130,6 +133,8 @@ function renderStars(score: number) {
 export function UniversityCandidatesClient() {
   const [candidates, setCandidates] = useState<UniversityCandidate[]>([]);
   const [isHighSchool, setHighSchool] = useState(false);
+  const [comparisons, setComparisons] = useState<SchoolComparison[]>([]);
+  const [comparisonIds, setComparisonIds] = useState<string[] | null>(null);
   const [ready, setReady] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -145,6 +150,7 @@ export function UniversityCandidatesClient() {
     const storage = loadShinromiiStorage();
     setHighSchool(storage.profile.progressionStage === "high-school");
     setCandidates(storage.universityCandidates);
+    setComparisons(storage.schoolComparisons ?? []);
     setReady(true);
     setSortOrder(loadUniversitySortOrder());
   }, []);
@@ -242,15 +248,23 @@ export function UniversityCandidatesClient() {
   }
 
   async function persistCandidate(nextCandidate: UniversityCandidate, replaceId?: string) {
-    return tryWrite(({ universityCandidates: current }) => {
+    return tryWrite(({ universityCandidates: current, schoolComparisons = [] }) => {
       if (current.some(item => item.id !== replaceId && isSameUniversityFaculty(item, nextCandidate))) {
         throw new NotebookConflict("同じ学校・専攻の候補がすでにあります。");
       }
-      if (replaceId) assertUnchanged(candidates.find(item => item.id === replaceId), current.find(item => item.id === replaceId));
+      if (replaceId) {
+        const previous = current.find(item => item.id === replaceId);
+        assertUnchanged(candidates.find(item => item.id === replaceId), previous);
+        if (previous?.university !== nextCandidate.university && schoolComparisons.some(pair => includesCandidate(pair, replaceId))) {
+          throw new NotebookConflict("比較メモがある学校です。別の学校は新しい候補として追加してください。校名を修正する場合は、先に比較メモを印刷・削除してください。");
+        }
+      }
       saveUniversityCandidates(replaceId
         ? current.map(item => item.id === replaceId ? nextCandidate : item)
         : [nextCandidate, ...current]);
-      setCandidates(loadShinromiiStorage().universityCandidates);
+      const stored = loadShinromiiStorage();
+      setCandidates(stored.universityCandidates);
+      setComparisons(stored.schoolComparisons ?? []);
       setSelectedId(nextCandidate.id);
     });
   }
@@ -325,17 +339,23 @@ export function UniversityCandidatesClient() {
   }
 
   async function handleDelete(candidate: UniversityCandidate) {
-    const confirmed = window.confirm(`「${candidate.university} ${candidate.faculty}」を削除しますか？`);
+    const linked = comparisons.filter(pair => includesCandidate(pair, candidate.id));
+    const warning = linked.length ? `関連する比較メモ${linked.length}件も、両校の本人・保護者の分をまとめて削除します。相手の学校は候補に残ります。` : "";
+    const confirmed = window.confirm(`「${candidate.university} ${candidate.faculty}」を削除しますか？${warning}`);
 
     if (!confirmed) {
       return;
     }
 
-    if (!await tryWrite(({ universityCandidates: current }) => {
-      assertUnchanged(candidate, current.find(item => item.id === candidate.id));
-      const next = current.filter(item => item.id !== candidate.id);
-      saveUniversityCandidates(next);
+    if (!await tryWrite(current => {
+      assertUnchanged(candidate, current.universityCandidates.find(item => item.id === candidate.id));
+      const pairs = current.schoolComparisons ?? [];
+      assertUnchanged(linked, pairs.filter(pair => includesCandidate(pair, candidate.id)));
+      const next = current.universityCandidates.filter(item => item.id !== candidate.id);
+      const remaining = pairs.filter(pair => !includesCandidate(pair, candidate.id));
+      saveShinromiiStorage({ ...current, universityCandidates: next, schoolComparisons: remaining });
       setCandidates(next);
+      setComparisons(remaining);
     })) return;
 
     if (selectedId === candidate.id) {
@@ -543,6 +563,9 @@ export function UniversityCandidatesClient() {
           </div>
         </div>
 
+        <button type="button" className="compare-primary" onClick={() => setComparisonIds([candidate.id])}>
+          もう1校と比べる <UiIcon name="chevron-right" />
+        </button>
         <div className="uni-detail-sections">
           {candidate.highSchoolCode && <p>学校コード {candidate.highSchoolCode} · <a href={highSchoolMaster.sourceUrl}>学校名簿</a></p>}
           {candidate.masterAcademicYear && <section className="uni-detail-section">
@@ -636,6 +659,11 @@ export function UniversityCandidatesClient() {
   }
 
   if (!ready) return <p role="status">候補を読み込み中…</p>;
+  if (comparisonIds) {
+    return <SchoolComparisonView candidates={sortedCandidates} comparisons={comparisons}
+      ids={comparisonIds} high={isHighSchool} onRegister={registerCandidate}
+      onSaved={setComparisons} onSelect={setComparisonIds} />;
+  }
   return (
     <div className="uni-page">
       <section className="list-section">
@@ -654,6 +682,10 @@ export function UniversityCandidatesClient() {
           </button>
         </div>
 
+        {!isCreating && !openEditorKey && (
+          <ComparisonEntry candidates={sortedCandidates} comparisons={comparisons}
+            high={isHighSchool} onSelect={setComparisonIds} />
+        )}
         <label className="uni-sort">
           <span className="uni-sort-label">並び順</span>
           <select

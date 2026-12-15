@@ -1,3 +1,4 @@
+import { includesCandidate } from "@/lib/school-comparison";
 import { loadAutosaveHistory, type AutosaveHistoryEntry } from "@/lib/shinromii-autosave";
 import { isDemoMode } from "@/lib/shinromii-demo-mode";
 import { assertUnchanged, writeNotebook } from "@/lib/notebook-writes";
@@ -64,7 +65,10 @@ export function reviewRows(data: ShinromiiStorage) {
   return [
     ...data.gradeRecords.map(g => ({id:g.id, label:[g.schoolYear,g.subject,"評定 " + (g.grade ?? "未登録")]})),
     ...data.qualifications.map(q => ({id:q.id, label:[q.name,q.scoreOrLevel,q.status]})),
-    ...data.universityCandidates.map(c => ({id:c.id, label:[c.university,c.faculty,c.department]})),
+    ...data.universityCandidates.map(c => ({
+      id: c.id, label: [c.university, c.faculty, c.department],
+      linked: !!data.schoolComparisons?.some(pair => includesCandidate(pair, c.id)),
+    })),
     ...data.aiNotes.map(n => ({id:n.id, label:["相談メモ",n.title]})),
     ...data.openCampusEvents.map(e => ({id:e.id, label:["学校見学",e.eventDate,e.university,e.facultyDepartment],
       linked: !!(e.attachments?.length || data.campusEvaluations[e.id]?.length)})),

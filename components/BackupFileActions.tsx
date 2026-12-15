@@ -242,7 +242,7 @@ export function BackupFileActions({ restoreOnly = false, preview = false, onRest
           <BackupPasswordInput inputRef={password} creating busy={busy} onSubmit={encrypt} onInput={() => setMessage("")} />
         </> : <>
         {share ? <p>次の画面で「“ファイル”に保存」を選んでください。</p> : ios ? <p>次の画面で「ダウンロード」を選んでください。内容が表示された場合は「共有」→「“ファイル”に保存」を選びます。</p> : <p>次のボタンで保存します。保存先は通常「ダウンロード」フォルダです。</p>}
-        <p className="backup-small">自分だけが開ける場所に保存してください。暗号化した控えや中学の評定を含む控えはVer.1.08以降で復元できます。</p>
+        <p className="backup-small">比較メモも含まれます。自分だけが開ける場所に保存してください。暗号化した控えや中学の評定を含む控えはVer.1.08以降で復元できます。</p>
         <p className="backup-filename">{file.name}</p>
         <p className="backup-small">添付ファイルは別に保管してください。SHINROMiiからサーバーへの送信は行いません。</p>
         <button type="button" className="action-button primary" disabled={busy} onClick={() => void deliver(share)}>{busy ? "保存画面を開いています…" : "バックアップを保存する"}</button>
@@ -252,7 +252,7 @@ export function BackupFileActions({ restoreOnly = false, preview = false, onRest
         <p className="backup-filename">{pending.name}</p>
         <p>作成日時：{displayDate(pending.createdAt)}</p>
         <p>{pending.storage.meta?.isSample ? "サンプルのバックアップ" : "通常のバックアップ"}</p>
-        <ul><li>成績：{pending.storage.gradeRecords.length}件</li><li>資格・検定：{pending.storage.qualifications.length}件</li><li>学校候補：{pending.storage.universityCandidates.length}件</li><li>OC：{pending.storage.openCampusEvents.length}件</li><li>相談メモ：{pending.storage.aiNotes.length}件</li></ul>
+        <ul><li>成績：{pending.storage.gradeRecords.length}件</li><li>資格・検定：{pending.storage.qualifications.length}件</li><li>学校候補：{pending.storage.universityCandidates.length}件</li><li>比較メモ：{pending.storage.schoolComparisons?.length ?? 0}件</li><li>OC：{pending.storage.openCampusEvents.length}件</li><li>相談メモ：{pending.storage.aiNotes.length}件</li></ul>
         <p className="backup-warning">{isDemoMode() ? "現在のデモデータ" : "現在のデータ"}を、このバックアップの内容で置き換えます。追加・結合ではありません。今の内容を残す場合は、キャンセルして先にバックアップを保存してください。</p>
         <button type="button" className="action-button primary" disabled={busy || preview} onClick={() => void restore()}>{busy ? "復元中…" : "復元する"}</button>
       </> : null}

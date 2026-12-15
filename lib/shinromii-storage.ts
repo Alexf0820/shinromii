@@ -1,3 +1,4 @@
+import type { SchoolComparison } from "@/lib/school-comparison";
 import { normalizeUniversityCandidate } from "@/lib/university-candidate";
 import { validateBackupStorage } from "@/lib/backup-validation";
 import { normalizePeriodSystem, type GradePeriodSystem } from "@/lib/grade-periods";
@@ -53,6 +54,7 @@ export type ShinromiiStorage = {
   campusEvaluators: CampusEvaluator[];
   campusEvaluations: Record<string, CampusEvaluationEntry[]>;
   universityCandidates: UniversityCandidate[];
+  schoolComparisons?: SchoolComparison[];
   gradeRecords: GradeRecord[];
   qualifications: QualificationRecord[];
   openCampusEvents: OpenCampusEvent[];
@@ -193,6 +195,7 @@ function storageSnapshotPayload(storage: ShinromiiStorage) {
     campusEvaluators: storage.campusEvaluators,
     campusEvaluations: storage.campusEvaluations,
     universityCandidates: storage.universityCandidates,
+    ...(storage.schoolComparisons?.length ? { schoolComparisons: storage.schoolComparisons } : {}),
     gradeRecords: storage.gradeRecords,
     qualifications: storage.qualifications,
     openCampusEvents: storage.openCampusEvents,
@@ -254,6 +257,7 @@ function coerceStorageValues(
           normalizeUniversityCandidateMeta(normalizeUniversityCandidate(record), currentStudentProfileId),
         )
       : fallback.universityCandidates,
+    ...(parsed.schoolComparisons?.length ? { schoolComparisons: parsed.schoolComparisons } : {}),
     gradeRecords: Array.isArray(parsed.gradeRecords)
       ? normalizeGradeRecords(parsed.gradeRecords).map((record) =>
           normalizeGradeRecordMeta(record, currentStudentProfileId),

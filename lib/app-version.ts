@@ -1,5 +1,5 @@
 /** Single source of truth for the version shown in the UI. */
-export const APP_VERSION = "1.09";
+export const APP_VERSION = "1.10";
 
 export const APP_VERSION_LABEL = `Ver.${APP_VERSION}`;
 

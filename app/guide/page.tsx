@@ -41,6 +41,12 @@ export default function GuidePage() {
           },
         ]}
       />
+      <section className="home-screen-guide">
+        <h2>2校の見学で何を聞く？</h2>
+        <p>たとえば、青葉大学は電車で35分、港大学はバスで50分（架空の例）。本人は「朝の実習は何時から？」、保護者は「実習後にも帰りのバスがある？」と書いておくと、通える時間かどうかを一緒に確認できます。</p>
+        <p>候補の詳細で「もう1校と比べる」を押すと、同じ学校種の2校を選べます。本人と保護者のメモは一緒に保存・印刷できます。</p>
+        <a className="action-button" href="/universities">2校を比べる</a>
+      </section>
       <section id="home-screen" className="home-screen-guide" aria-labelledby="home-screen-title">
         <h2 id="home-screen-title">ホーム画面に追加する</h2>
         <p>SHINROMiiをホーム画面に追加すると、SHINROMiiアイコンからアプリのように起動できます。</p>

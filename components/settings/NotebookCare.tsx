@@ -43,12 +43,12 @@ export function NotebookCare({onChanged}: {onChanged: () => Promise<void>}) {
   return <section id="review" className="panel settings-card-block privacy-tools">
     {rows.length > 0 && <>
       <h2 className="settings-card-title">以前の見本かもしれない記録</h2>
-      <p className="settings-copy">見本と同じ識別番号でも、ご自身の記録の可能性があります。自動では消えません。先にバックアップし、不要なものだけ選んでください。添付や評価がある見学は学校見学の画面で確認してください。</p>
+      <p className="settings-copy">見本と同じ識別番号でも、ご自身の記録の可能性があります。自動では消えません。先にバックアップし、不要なものだけ選んでください。比較メモがある学校は候補画面で、添付や評価がある見学は学校見学の画面で確認してください。</p>
       <details><summary>候補を確認（{rows.length}件）</summary>
         {rows.map(row => <label key={row.id} className="safe-check">
           <input type="checkbox" disabled={row.linked} checked={selected.includes(row.id)}
             onChange={event => select(event.target.checked ? [...selected, row.id] : selected.filter(id => id !== row.id))} />
-          {row.label}{row.linked ? "（添付・評価あり）" : ""}</label>)}
+          {row.label}{row.linked ? "（関連する記録あり）" : ""}</label>)}
         <label className="safe-check"><input type="checkbox" checked={backedUp} onChange={event => setBackedUp(event.target.checked)} />バックアップを手元に残しました</label>
         <button type="button" className="action-button" disabled={!selected.length || !backedUp} onClick={() => void remove()}>選んだ{selected.length}件を削除</button>
       </details>
