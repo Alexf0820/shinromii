@@ -30,9 +30,14 @@
   gap: 8px;
 }
 
+.compare-view {
+  /* Leave room for the app's sticky mode bar (44px button and 8px padding). */
+  --compare-bar-height: 60px;
+}
+
 .compare-heading h2 {
   font-size: 1.02rem;
-  scroll-margin-top: 8px;
+  scroll-margin-top: calc(var(--compare-bar-height, 0px) + 8px);
 }
 
 .compare-heading small,
@@ -246,7 +251,7 @@
 .compare-names {
   position: sticky;
   z-index: 1;
-  top: 0;
+  top: var(--compare-bar-height);
   padding: 12px 0 8px;
   background: white;
   font-size: .9rem;
@@ -281,7 +286,7 @@
   font-size: 16px;
   color: var(--ink);
   resize: vertical;
-  scroll-margin-block: 90px;
+  scroll-margin-block: calc(var(--compare-bar-height) + 72px) 90px;
 }
 
 .compare-actions {
