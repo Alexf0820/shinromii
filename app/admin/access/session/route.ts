@@ -1,3 +1,4 @@
+import { loginAttempts } from "@/lib/admin-attempts";
 import { NextResponse } from "next/server";
 import { ADMIN_PREVIEW_ACCESS_COOKIE, sanitizeAdminRedirect } from "@/lib/admin-paths";
 import { createAdminPreviewAccessCookieValue, isValidAdminPreviewKey } from "@/lib/admin-access-server";
@@ -31,10 +32,23 @@ export async function POST(request: Request) {
   } catch { return new Response(null, { status: 400 }); }
   finally { reader.releaseLock(); }
   const params = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+  if (params.get("action") === "signout") {
+    const response = NextResponse.redirect(new URL("/admin/access", url), 303);
+    response.headers.set("Cache-Control", "private, no-store");
+    response.cookies.set({
+      name: ADMIN_PREVIEW_ACCESS_COOKIE, value: "", path: "/admin", maxAge: 0,
+      httpOnly: true, sameSite: "strict", secure: process.env.NODE_ENV === "production",
+    });
+    return response;
+  }
+  const attempts = loginAttempts(request);
+  if (attempts?.blocked) return NextResponse.redirect(new URL("/admin/access?error=wait", url), 303);
   const key = params.get("key");
   if (params.getAll("key").length !== 1 || !key || key.length > 1024 || !isValidAdminPreviewKey(key)) {
+    attempts?.failure();
     return NextResponse.redirect(new URL("/admin/access?error=1", url), 303);
   }
+  attempts?.success();
   const response = NextResponse.redirect(new URL(sanitizeAdminRedirect(params.get("redirectTo")), url), 303);
   response.headers.set("Cache-Control", "private, no-store");
   response.cookies.set({

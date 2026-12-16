@@ -1,5 +1,6 @@
 "use client";
 
+import { assertUnchanged, tryWrite } from "@/lib/notebook-writes";
 import { useEffect, useState } from "react";
 import { ProgressionStageBadge } from "@/components/ProgressionStageBadge";
 import { UiIcon } from "@/components/UiIcon";
@@ -32,7 +33,7 @@ export function ProgressionStageSettingsCard() {
     };
   }, []);
 
-  function handleChange(stage: ProgressionStageId) {
+  async function handleChange(stage: ProgressionStageId) {
     if (!profile || profile.progressionStage === stage) {
       return;
     }
@@ -42,8 +43,11 @@ export function ProgressionStageSettingsCard() {
       progressionStage: stage,
     });
 
+    if (!await tryWrite(current => {
+      assertUnchanged(profile, normalizeUserProfile(current.profile));
+      saveUserProfile(next);
+    })) return;
     setProfile(next);
-    saveUserProfile(next);
   }
 
   return (

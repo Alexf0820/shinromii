@@ -1,3 +1,4 @@
+import { localDate } from "@/lib/local-date";
 import { safeExternalUrl } from "@/lib/safe-external-url";
 import type {
   OpenCampusAttachmentMeta,
@@ -36,7 +37,7 @@ export function createOcId(prefix: string) {
 }
 
 export function todayString() {
-  return new Date().toISOString().slice(0, 10);
+  return localDate();
 }
 
 export function createEmptyEventForm(): EventFormState {

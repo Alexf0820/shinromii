@@ -16,6 +16,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { ProgressionStageBadge } from "@/components/ProgressionStageBadge";
 import { SettingsLink } from "@/components/SettingsLink";
 import { UiIcon } from "@/components/UiIcon";
+import { localDate } from "@/lib/local-date";
 import { recentItems } from "@/data/mockData";
 import { BackupFileActions } from "@/components/BackupFileActions";
 import {
@@ -24,6 +25,7 @@ import {
 } from "@/lib/shinromii-autosave";
 import { getLocalShinromiiStorageRepository } from "@/lib/shinromii-storage-local-repository";
 import type { ShinromiiStorage } from "@/lib/shinromii-storage";
+import { restoreHistory, reviewRows } from "@/lib/notebook-care";
 import { parseBackupStorageData } from "@/lib/shinromii-storage";
 
 const HERO_IMAGE = "/images/shinromii-home-hero.png";
@@ -59,8 +61,8 @@ const featureItems = [
   },
   {
     href: "/open-campus",
-    title: "オープンキャンパス",
-    description: ["参加記録や評価を", "残す"],
+    title: "学校見学・OC",
+    description: ["オープンキャンパスの", "予定や感想を残す"],
     icon: "campus" as const,
     tone: "campus",
   },
@@ -114,8 +116,7 @@ export function HomeClient() {
   }, []);
 
   const reference = useMemo(() => summarizeReferenceGrades(storage?.gradeRecords ?? [], storage?.gradePeriodSystem), [storage]);
-  const latestGrade = { value: reference.latest?.average ?? null,
-    termLabel: reference.latest ? `${reference.latest.schoolYear}・${reference.latest.label}／有効${reference.latest.count}科目` : null };
+  const latestGrade = reference.latest;
 
   const latestQualification = useMemo(() => {
     if (!storage || storage.qualifications.length === 0) {
@@ -131,7 +132,7 @@ export function HomeClient() {
     }
 
     return storage.openCampusEvents.filter(
-      (item) => item.status === "検討中" || item.status === "予約済み",
+      (item) => (item.status === "検討中" || item.status === "予約済み") && (!item.eventDate || item.eventDate >= localDate()),
     ).length;
   }, [storage]);
 
@@ -145,13 +146,14 @@ export function HomeClient() {
       .slice(0, 2);
   }, [storage]);
 
+  const isHighSchool = storage?.profile.progressionStage === "high-school";
   const summaryItems = [
     {
       href: "/grades#grades",
       label: "参考評定平均",
-      value: formatAverage(latestGrade.value),
+      value: formatAverage(latestGrade?.average ?? null),
       unit: "",
-      note: latestGrade.termLabel ? `最新 ${latestGrade.termLabel}` : "未登録",
+      note: latestGrade ? <><span>{latestGrade.schoolYear}・{latestGrade.label}</span>{" "}<span>{latestGrade.count}科目</span></> : "未登録",
     },
     {
       href: "/grades#qualifications",
@@ -167,14 +169,14 @@ export function HomeClient() {
     },
     {
       href: "/universities",
-      label: "大学候補",
-      value: storage ? `${storage.universityCandidates.length}` : "-",
-      unit: storage ? "校" : "",
+      label: isHighSchool ? "高校候補" : "大学候補",
+      value: storage ? `${storage.universityCandidates.filter(c => (c.schoolKind === "high-school") === isHighSchool).length}` : "-",
+      unit: storage ? "件" : "",
       note: "登録済み",
     },
     {
       href: "/open-campus",
-      label: "OC参加予定",
+      label: "見学予定",
       value: upcomingCampusCount === null ? "-" : `${upcomingCampusCount}`,
       unit: upcomingCampusCount === null ? "" : "件",
       note: "今後の予定",
@@ -188,7 +190,7 @@ export function HomeClient() {
   async function handleAutosaveRestore(entry: AutosaveHistoryEntry) {
     const label = formatAutosaveDateTime(entry.savedAt);
     const confirmed = window.confirm(
-      `${label} の状態に戻しますか？\n現在のデータは置き換わります。`,
+      `${label} の状態に戻しますか？\n現在のデータは置き換わります。削除した添付ファイル本体は戻りません。`,
     );
 
     if (!confirmed) {
@@ -205,7 +207,12 @@ export function HomeClient() {
       return;
     }
 
-    await storageRepository.saveStorage(restored);
+    try {
+      await restoreHistory(entry, restored);
+    } catch {
+      setDataManagementMessage("復元できませんでした。最新の履歴と空き容量を確認してからもう一度お試しください。");
+      return;
+    }
     setStorage(restored);
     setAutosaveHistory(await storageRepository.loadAutosaveHistory());
     setDataManagementMessage("自動保存の履歴から復元しました。");
@@ -267,6 +274,8 @@ export function HomeClient() {
         <p>SHINROMiiって何？ まずここから</p>
       </section>
 
+      {storage && !isDemoMode() && reviewRows(storage).length > 0 &&
+        <Link prefetch={false} className="info-strip" href="/settings/backup#review">以前の見本かもしれない記録があります。内容を確認する</Link>}
       <section className="home-now-card">
         <div className="home-now-head">
           <h2>現在のわたし</h2>
@@ -275,13 +284,13 @@ export function HomeClient() {
         <div className="home-now-grid">
           {summaryItems.map((item) => item.label === "参考評定平均" ? (
             <div key={item.label} className="home-stat-tile home-grade-tile">
-              <Link href={item.href} className="home-grade-navigation" aria-label="参考評定平均：成績・資格画面へ" />
+              <Link prefetch={false} href={item.href} className="home-grade-navigation" aria-label="参考評定平均：成績・資格画面へ" />
               <span className="home-stat-label">{item.label}</span>
               <span className="home-grade-value"><span className="home-stat-value">{item.value}</span><GradeReferenceInfo isolateClicks /></span>
               <span className="home-stat-note">{item.note}</span>
             </div>
           ) : (
-            <Link key={item.label} href={item.href} className="home-stat-tile">
+            <Link prefetch={false} key={item.label} href={item.href} className="home-stat-tile">
               <span className="home-stat-label">{item.label}</span>
               <span className={`home-stat-value ${item.compactValue ? "compact" : ""}`}>
                 {item.value}
@@ -298,14 +307,14 @@ export function HomeClient() {
 
       <section className="home-feature-grid">
         {featureItems.map((item) => (
-          <Link key={item.href} href={item.href} className={`home-feature-card tone-${item.tone}`}>
+          <Link prefetch={false} key={item.href} href={item.href} className={`home-feature-card tone-${item.tone}`}>
             <span className="home-feature-icon" aria-hidden="true">
               <UiIcon name={item.icon} className="home-feature-glyph" />
             </span>
             <span className="home-feature-body">
-              <strong>{item.title}</strong>
+              <strong>{isHighSchool && item.href === "/universities" ? "高校・学科候補" : item.title}</strong>
               <span className="home-feature-desc">
-                {item.description.map((line) => (
+                {(isHighSchool && item.href === "/universities" ? ["気になる高校を", "比較・整理する"] : item.description).map((line) => (
                   <span key={line}>{line}</span>
                 ))}
               </span>
@@ -339,7 +348,7 @@ export function HomeClient() {
               </article>
             ))
           )}
-          <Link href="/ai-notes" className="home-memo-more">
+          <Link prefetch={false} href="/ai-notes" className="home-memo-more">
             <span>すべての相談メモをみる</span>
             <UiIcon name="chevron-right" className="home-memo-more-icon" aria-hidden="true" />
           </Link>
@@ -410,7 +419,7 @@ export function HomeClient() {
 
             <p className="item-title small">バックアップ</p>
             <p className="home-fold-text">
-              機種変更、別の端末、家族への受け渡しには、ファイルとして保存するバックアップを使います。
+              機種変更の前にノート全体を保存できます。家族には<Link prefetch={false} href="/settings/family" className="family-link">見せる項目だけを選んで共有</Link>できます。
             </p>
             <p className="home-fold-text">
               バックアップは選んだ保存先に保管します。SHINROMiiのサーバーには保存されません。

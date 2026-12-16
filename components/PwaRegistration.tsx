@@ -10,6 +10,7 @@ import {
   useState,
   type PropsWithChildren,
 } from "react";
+import { usePathname } from "next/navigation";
 import { APP_VERSION_LABEL } from "@/lib/app-version";
 
 type UpdateStatus =
@@ -130,6 +131,7 @@ function waitForWaitingWorker(registration: ServiceWorkerRegistration, timeoutMs
 }
 
 export function PwaRegistration({ children }: PropsWithChildren) {
+  const adminPage = /^\/admin(?:\/|$)/.test(usePathname());
   const [status, setStatus] = useState<UpdateStatus>("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showUpdateNotice, setShowUpdateNotice] = useState(false);
@@ -400,6 +402,7 @@ export function PwaRegistration({ children }: PropsWithChildren) {
   }, []);
 
   useEffect(() => {
+    if (adminPage) return;
     setIsStandalone(getStandaloneMode());
 
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
@@ -482,7 +485,7 @@ export function PwaRegistration({ children }: PropsWithChildren) {
         updateFoundRegistrationRef.current.removeEventListener("updatefound", updateFoundHandlerRef.current);
       }
     };
-  }, [checkForUpdate, clearApplyTimeout, clearUpdateCandidate, ensureRegistration]);
+  }, [adminPage, checkForUpdate, clearApplyTimeout, clearUpdateCandidate, ensureRegistration]);
 
   const contextValue = useMemo<PwaUpdateContextValue>(
     () => ({

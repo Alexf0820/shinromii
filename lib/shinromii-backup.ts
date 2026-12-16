@@ -60,6 +60,7 @@ export function buildShinromiiBackup(
       campusEvaluators: storage.campusEvaluators,
       campusEvaluations: storage.campusEvaluations,
       universityCandidates: storage.universityCandidates,
+      ...(storage.schoolComparisons?.length ? { schoolComparisons: storage.schoolComparisons } : {}),
       gradeRecords: storage.gradeRecords,
       qualifications: storage.qualifications,
       openCampusEvents: storage.openCampusEvents,

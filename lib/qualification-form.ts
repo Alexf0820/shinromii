@@ -1,3 +1,4 @@
+import { localDate } from "@/lib/local-date";
 import type { EikenCefr, QualificationRecord, QualificationStatus } from "@/data/mockData";
 import {
   eikenScoresFromInputs,
@@ -65,7 +66,7 @@ function createQualificationId() {
 }
 
 function todayString() {
-  return new Date().toISOString().slice(0, 10);
+  return localDate();
 }
 
 export function buildQualificationRecord(options: {

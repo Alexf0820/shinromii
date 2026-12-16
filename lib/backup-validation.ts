@@ -1,3 +1,6 @@
+import { validComparisonLinks, type SchoolComparison } from "@/lib/school-comparison";
+import type { UniversityCandidate } from "@/data/mockData";
+
 /** Validate untrusted backups before any migration or write. Never repair by dropping records. */
 type Rule = (value: unknown) => boolean;
 type Fields = Record<string, Rule>;
@@ -21,7 +24,7 @@ const meta: Fields = {
   confidence: number, confirmedByUser: boolean,
 };
 const scores: Rule = v => list(nullable(number), 2)(v) || shape({}, { midterm: nullable(number), final: nullable(number) })(v);
-const grade = shape({ id, ...strings("subject memo createdAt updatedAt"), schoolYear: oneOf("高1", "高2", "高3"), term: oneOf("1学期", "2学期", "3学期", "学年末"), grade: nullable(number) }, {
+const grade = shape({ id, ...strings("subject memo createdAt updatedAt"), schoolYear: oneOf("中1", "中2", "中3", "高1", "高2", "高3"), term: oneOf("1学期", "2学期", "3学期", "学年末"), grade: nullable(number) }, {
   ...meta, periodId: oneOf("period1", "period2", "period3", "annual"), scores,
 });
 // Null and numeric out-of-range grades remain preserved and excluded by reference-grades, as in older versions.
@@ -32,8 +35,11 @@ const qualification = shape({ id, ...strings("name scoreOrLevel status memo crea
   }),
 });
 const candidate = shape({ id, ...strings("university faculty department url studentScore familyScore studentView familyView reason futureNote"), interest: number }, {
-  ...meta, ...strings("createdAt universityMasterId facultyMasterId masterCheckedAt masterAcademicYear"),
+  ...meta, schoolKind: oneOf("university", "high-school"), ...strings("createdAt universityMasterId facultyMasterId masterCheckedAt masterAcademicYear masterSourceUrl highSchoolCode studySchedule selectionTime"),
 });
+const visitNotes = shape(strings("commute learning questions"));
+const comparisonSide = shape({ candidateId: id, student: visitNotes, guardian: visitNotes });
+const schoolComparison = shape({ left: comparisonSide, right: comparisonSide });
 const note = shape({ id, ...strings("consultedAt title consultationBody answerBody summary relatedSchool freeNote"), helpful: number }, {
   ...meta, provider: text, sourceName: text, sourceKind: oneOf("family", "school", "cram", "ai", "other"),
 });
@@ -80,10 +86,13 @@ export function validateBackupStorage(value: unknown, currentVersion: number): v
   if (!record(value) || !boundedJson(value) || !isSupportedStorageVersion(value.version, currentVersion)) return false;
   if (!shape({ version: number, aiNotes: uniqueList(note), universityCandidates: uniqueList(candidate), gradeRecords: uniqueList(grade), qualifications: uniqueList(qualification), openCampusEvents: uniqueList(event),
     campusEvaluations: v => record(v) && Object.values(v).every(e => Array.isArray(e) ? uniqueList(shape({id, evaluatorId: id, evaluatorName: text}, {}))(e) && e.every(evaluation) : evaluation(e)),
-  }, { campusEvaluators: uniqueList(evaluator), profile, identity, setupCompleted: boolean,
+  }, { schoolComparisons: list(schoolComparison), campusEvaluators: uniqueList(evaluator), profile, identity, setupCompleted: boolean,
     gradePeriodSystem: oneOf("two-term", "three-term"), meta: shape({isSample: oneOf(true)}, {demoPeriodsVersion: oneOf(2)}),
     schoolSubjects: shape({templateVersion: oneOf(1), type: oneOf("schoolSubjects"), key: text, school: shape({id, displayName:text}), grade: oneOf(1,2,3), course:text, subjects:list(text)}),
   })(value)) return false;
+  if (value.schoolComparisons && !validComparisonLinks(
+    value.schoolComparisons as SchoolComparison[], value.universityCandidates as UniversityCandidate[],
+  )) return false;
   const attachmentIds = new Set<string>();
   for (const e of value.openCampusEvents as { id: string; attachments: {id: string; ocId: string}[] }[]) {
     for (const a of e.attachments) {

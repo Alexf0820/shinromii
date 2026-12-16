@@ -20,6 +20,7 @@ import { APP_VERSION_LABEL } from "@/lib/app-version";
 import {
   STORAGE_UPDATED_EVENT,
   clearResumeSetup,
+  checkNotebookReadable,
   loadShinromiiStorage,
   shouldResumeSetup,
   shouldShowFirstSetup,
@@ -55,7 +56,7 @@ const pageMeta: Record<string, PageMeta> = {
   },
   "/open-campus": {
     title: "オープンキャンパス",
-    subtitle: "予定と参加後の感想をまとめる",
+    subtitle: "学校見学（OC）の予定と参加後の感想をまとめる",
     icon: "campus",
     tone: "campus",
   },
@@ -71,6 +72,10 @@ const pageMeta: Record<string, PageMeta> = {
     icon: "person-fill",
     tone: "profile",
   },
+  "/admin/access": { title: "管理プレビューの入口", subtitle: "" },
+  "/admin/preview/setup": { title: "初期設定のプレビュー", subtitle: "" },
+  "/admin/preview/welcome": { title: "開始画面のプレビュー", subtitle: "" },
+  "/school-template": { title: "科目設定", subtitle: "" },
   "/admin": {
     title: "管理・確認",
     subtitle: "開発・確認用ページ",
@@ -101,7 +106,7 @@ const pageMeta: Record<string, PageMeta> = {
   },
   "/settings/family": {
     title: "家族との共有",
-    subtitle: "今できることと、これからできるようにしたいこと",
+    subtitle: "渡す情報を自分で選んで確認できます",
   },
   "/settings/account": {
     title: "アカウント",
@@ -125,7 +130,7 @@ const pageMeta: Record<string, PageMeta> = {
   },
   "/support": {
     title: "SHINROMiiを応援する",
-    subtitle: "高校生と家族が気軽に使える進路ノートを育てていく",
+    subtitle: "中高生と家族が気軽に使える進路ノートを育てていく",
   },
 };
 
@@ -185,6 +190,11 @@ export function AppShell({ children }: AppShellProps) {
   const isHome = (pathname === "/" && !isOnboarding) || isWelcomeView;
   const isInfoPage = INFO_PATHS.has(pathname);
   const meta = pageMeta[pathname] ?? fallbackMeta;
+  const pageTitle = pathname === "/universities" && progressionStage === "high-school" ? "高校・学科候補" : meta.title;
+  const [readWarning, setReadWarning] = useState(false);
+  useEffect(() => {
+    document.title = (isOnboarding ? (isWelcomeView ? "はじめる" : "初期設定") : pageTitle) + "｜SHINROMii " + APP_VERSION_LABEL;
+  }, [pageTitle, isOnboarding, isWelcomeView]);
 
   useEffect(() => {
     function syncProgressionStage() {
@@ -192,7 +202,11 @@ export function AppShell({ children }: AppShellProps) {
         return;
       }
 
-      setProgressionStage(loadShinromiiStorage().profile.progressionStage || "university");
+      try {
+        checkNotebookReadable();
+        setProgressionStage(loadShinromiiStorage().profile.progressionStage || "university");
+        setReadWarning(false);
+      } catch { setReadWarning(true); }
     }
 
     syncProgressionStage();
@@ -204,7 +218,7 @@ export function AppShell({ children }: AppShellProps) {
   }, [isAdminPath]);
 
   useEffect(() => {
-    if (isAdminPath || pathname === "/school-template") {
+    if (isAdminPath || readWarning || !modeReady || pathname === "/school-template") {
       setOnboarding("none");
       setResumeSetup(false);
       return;
@@ -229,7 +243,7 @@ export function AppShell({ children }: AppShellProps) {
     }
 
     setOnboarding("none");
-  }, [isAdminPath, pathname]);
+  }, [isAdminPath, pathname, readWarning, modeReady]);
 
   if (!modeReady || switching) {
     return <main className="mobile-frame"><p role="status">{modeError || "読み込み中…"}</p></main>;
@@ -251,7 +265,7 @@ export function AppShell({ children }: AppShellProps) {
           <header className="topbar">
             <div className="brand-header">
               <div className="brand-header-copy">
-                <Link href="/" className="brand-home-link" aria-label="ホームへ">
+                <Link prefetch={false} href="/" className="brand-home-link" aria-label="SHINROMii ホームへ">
                   <span className="brand-lockup">
                     <BrandMark className="brand-mark" decorative />
                     <span className="brand-wordmark">
@@ -280,7 +294,7 @@ export function AppShell({ children }: AppShellProps) {
                       <UiIcon name={meta.icon} className="topbar-glyph" />
                     </span>
                   ) : null}
-                  <h1 className="topbar-title">{meta.title}</h1>
+                  <h1 className="topbar-title">{pageTitle}</h1>
                 </div>
                 {meta.subtitle ? (
                   <p className={`topbar-subtitle${isInfoPage ? " info-page-lead" : ""}`}>{meta.subtitle}</p>
@@ -290,7 +304,13 @@ export function AppShell({ children }: AppShellProps) {
           </header>
         )}
         <div className="content-area">
-          {demo && isAdminPath ? (
+          {readWarning && !isAdminPath ? (
+            <div role="alert" className="panel save-error">
+              <h1>保存済みのノートを読み取れません</h1>
+              <p>上書きを止めました。サイトデータを消さず、保存設定とアプリのバージョンを確認してから読み込み直してください。</p>
+              <button type="button" className="action-button" onClick={() => window.location.reload()}>読み込み直す</button>
+            </div>
+          ) : demo && isAdminPath ? (
             <p>デモ表示中は管理画面を利用できません。</p>
           ) : onboarding === "welcome" ? (
             <WelcomeStart
@@ -317,8 +337,11 @@ export function AppShell({ children }: AppShellProps) {
             </>
           )}
         </div>
-        {isOnboarding || isAdminPath ? null : <MobileNav />}
-        <WelcomeGuide allowAutomatic={!demo && pathname === "/"} />
+        {isOnboarding || isAdminPath ? null : <MobileNav highSchool={progressionStage === "high-school"} />}
+        {!readWarning && <WelcomeGuide
+          allowAutomatic={!demo && pathname === "/"}
+          onStart={!demo && onboarding === "welcome" ? () => setOnboarding("profile") : undefined}
+        />}
       </main>
     </div>
   );

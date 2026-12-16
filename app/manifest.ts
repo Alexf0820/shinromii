@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "SHINROMii",
     short_name: "SHINROMii",
-    description: "高校生と家族のための進路情報UIベース",
+    description: "中高生と家族のための進路ノート。成績や学校候補、見学、相談メモを登録なしでこのブラウザに記録できます。",
     start_url: "/",
     display: "standalone",
     background_color: "#f7fafe",

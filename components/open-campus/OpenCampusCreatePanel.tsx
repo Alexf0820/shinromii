@@ -1,5 +1,6 @@
 "use client";
 
+import { localDate } from "@/lib/local-date";
 import { useState } from "react";
 import { CampusEvaluationForm } from "@/components/open-campus/CampusEvaluationForm";
 import { SectionHeader } from "@/components/SectionHeader";
@@ -57,7 +58,7 @@ export function OpenCampusCreatePanel({
     const nextEvent = buildOpenCampusEventFromForm(eventForm);
 
     if (!nextEvent) {
-      window.alert("大学名を入力してください。");
+      window.alert("学校名を入力してください。");
       return;
     }
 
@@ -87,7 +88,7 @@ export function OpenCampusCreatePanel({
       return;
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDate();
     const nextEntry = normalizeCampusEvaluationEntry({
       ...normalizeCampusEvaluation(evaluationForm),
       id: createShinromiiId("oc-eval"),
@@ -139,12 +140,12 @@ export function OpenCampusCreatePanel({
       {showForm ? (
         <section className="panel inline-detail-card inline-editor-card">
           <SectionHeader
-            title="オープンキャンパスを追加"
-            description="これから参加するOCも、すでに参加したOCも記録できます"
+            title="学校見学・OCを追加"
+            description="高校の学校見学も、大学のオープンキャンパス（OC）も記録できます"
           />
           <div className="form-stack">
             <div className="field-block">
-              <span className="field-label">このOCは？</span>
+              <span className="field-label">参加状況</span>
               <div className="oc-intent-toggle">
                 <button
                   type="button"
@@ -173,7 +174,7 @@ export function OpenCampusCreatePanel({
 
             <div className="field-grid">
               <label className="field-block">
-                <span className="field-label">大学名</span>
+                <span className="field-label">学校名</span>
                 <input
                   className="text-input"
                   type="text"
@@ -182,7 +183,7 @@ export function OpenCampusCreatePanel({
                 />
               </label>
               <label className="field-block">
-                <span className="field-label">学部・学科（任意）</span>
+                <span className="field-label">学部・学科・コース（任意）</span>
                 <input
                   className="text-input"
                   type="text"

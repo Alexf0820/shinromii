@@ -3,7 +3,7 @@ import { UiIcon } from "@/components/UiIcon";
 
 export function BrandAccountLink() {
   return (
-    <Link href="/profile" className="home-bell" aria-label="マイ情報">
+    <Link prefetch={false} href="/profile" className="home-bell" aria-label="マイ情報">
       <UiIcon name="person" className="home-bell-icon" />
     </Link>
   );

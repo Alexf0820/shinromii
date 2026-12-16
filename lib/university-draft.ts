@@ -1,8 +1,9 @@
+import { localDate } from "@/lib/local-date";
 import type { UniversityCandidate } from "@/data/mockData";
 import { createShinromiiId } from "@/lib/shinromii-id";
 import { normalizeUniversityCandidate } from "@/lib/university-candidate";
 import {
-  universityMaster,
+  universitySource,
   type UniversityMaster,
 } from "@/lib/university-master";
 
@@ -11,7 +12,7 @@ function createCandidateId() {
 }
 
 function todayString() {
-  return new Date().toISOString().slice(0, 10);
+  return localDate();
 }
 
 export function createUniversityCandidateDraft(input: {
@@ -23,6 +24,8 @@ export function createUniversityCandidateDraft(input: {
   const universityName = input.university.trim();
   const facultyName = (input.faculty ?? "").trim();
   const master = input.master ?? null;
+
+  const source = master ? universitySource(master) : null;
 
   return normalizeUniversityCandidate({
     id: createCandidateId(),
@@ -40,7 +43,8 @@ export function createUniversityCandidateDraft(input: {
     futureNote: "",
     universityMasterId: master?.id,
     facultyMasterId: facultyName && input.facultyMasterId ? input.facultyMasterId : undefined,
-    masterCheckedAt: master ? universityMaster.checkedAt : undefined,
-    masterAcademicYear: master ? universityMaster.academicYear : undefined,
+    masterCheckedAt: source?.checkedAt,
+    masterAcademicYear: source?.academicYear,
+    masterSourceUrl: source?.sourceUrl,
   });
 }

@@ -1,15 +1,17 @@
 "use client";
 import { gradePeriodLabel, resolveGradePeriod, normalizePeriodSystem } from "@/lib/grade-periods";
+import { assertUnchanged, tryWrite } from "@/lib/notebook-writes";
 import { sameGradeSubject } from "@/lib/reference-grades";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { GradeRecordForm } from "@/components/grades/GradeRecordForm";
 import { QualificationRecordForm } from "@/components/grades/QualificationRecordForm";
 import { OpenCampusCreatePanel } from "@/components/open-campus/OpenCampusCreatePanel";
 import { UiIcon } from "@/components/UiIcon";
+import { HighSchoolSearchPanel } from "@/components/universities/HighSchoolSearchPanel";
 import { UniversitySearchPanel } from "@/components/universities/UniversitySearchPanel";
 import type { GradeRecord, QualificationRecord, UniversityCandidate } from "@/data/mockData";
-import { buildGradeRecord, createEmptyGradeForm, type GradeFormState } from "@/lib/grade-form";
+import { currentGradeYear, buildGradeRecord, createEmptyGradeForm, type GradeFormState } from "@/lib/grade-form";
 import {
   buildQualificationRecord,
   createEmptyQualificationForm,
@@ -18,6 +20,7 @@ import {
 import {
   createBlankShinromiiStorage,
   loadShinromiiStorage,
+  notebookRevision,
   saveFirstSetupNotebook,
   saveResumedSetupNotebook,
 } from "@/lib/shinromii-storage";
@@ -53,7 +56,8 @@ function readExistingNotebook() {
 }
 
 export function FirstSetup({ onFinished, preview = false, resume = false }: FirstSetupProps) {
-  const existing = !preview && resume ? readExistingNotebook() : null;
+  const [existing] = useState(() => !preview && resume ? readExistingNotebook() : null);
+  const [revision] = useState(() => preview ? null : notebookRevision());
   const [step, setStep] = useState<SetupStep>(1);
   const [profile, setProfile] = useState<UserProfile>(
     () => (existing ? normalizeUserProfile(existing.profile) : createEmptyProfile()),
@@ -78,21 +82,6 @@ export function FirstSetup({ onFinished, preview = false, resume = false }: Firs
   const [qualificationForm, setQualificationForm] = useState<QualificationFormState>(createEmptyQualificationForm);
   const [showGradeForm, setShowGradeForm] = useState(false);
   const [showQualificationForm, setShowQualificationForm] = useState(false);
-
-  useEffect(() => {
-    if (preview || !resume) {
-      return;
-    }
-
-    const storage = loadShinromiiStorage();
-    setProfile(normalizeUserProfile(storage.profile));
-    setGradeRecords(storage.gradeRecords);
-    setQualifications(storage.qualifications);
-    setCandidates(storage.universityCandidates);
-    setEvents(storage.openCampusEvents);
-    setCampusEvaluators(storage.campusEvaluators);
-    setEvaluations(storage.campusEvaluations);
-  }, [preview, resume]);
 
   const numericStep = step === "done" ? STEP_COUNT : step;
 
@@ -129,8 +118,9 @@ export function FirstSetup({ onFinished, preview = false, resume = false }: Firs
     setStep((current) => (typeof current === "number" ? ((current - 1) as SetupStep) : current));
   }
 
-  function finish() {
-    if (!preview) {
+  async function finish() {
+    if (!preview && !await tryWrite(() => {
+      assertUnchanged(revision, notebookRevision());
       if (resume) {
         saveResumedSetupNotebook({
           profile: normalizeUserProfile(profile),
@@ -154,8 +144,7 @@ export function FirstSetup({ onFinished, preview = false, resume = false }: Firs
           setupCompleted: true,
         });
       }
-    }
-
+    })) return;
     onFinished();
   }
 
@@ -172,7 +161,7 @@ export function FirstSetup({ onFinished, preview = false, resume = false }: Firs
       return;
     }
     setGradeRecords((current) => [nextRecord, ...current]);
-    setGradeForm(createEmptyGradeForm());
+    setGradeForm({ ...createEmptyGradeForm(), schoolYear: currentGradeYear(profile) });
     setShowGradeForm(false);
   }
 
@@ -189,11 +178,14 @@ export function FirstSetup({ onFinished, preview = false, resume = false }: Firs
     setShowQualificationForm(false);
   }
 
+  const isHighSchool = profile.progressionStage === "high-school";
+  const visibleCandidates = candidates.filter(item => (item.schoolKind === "high-school") === isHighSchool);
+
   function handleRegisterUniversity(candidate: UniversityCandidate) {
     const duplicate = candidates.some((item) => isSameUniversityFaculty(item, candidate));
 
     if (duplicate) {
-      window.alert("同じ大学・学部はすでに候補にあります。");
+      window.alert("同じ学校・専攻はすでに候補にあります。");
       return false;
     }
 
@@ -320,7 +312,7 @@ export function FirstSetup({ onFinished, preview = false, resume = false }: Firs
               onSave={handleSaveGrade}
               onCancel={() => {
                 setShowGradeForm(false);
-                setGradeForm(createEmptyGradeForm());
+                setGradeForm({ ...createEmptyGradeForm(), schoolYear: currentGradeYear(profile) });
               }}
               gradingMethod="manual"
             />
@@ -330,7 +322,7 @@ export function FirstSetup({ onFinished, preview = false, resume = false }: Firs
                 type="button"
                 className="setup-choice-button primary"
                 onClick={() => {
-                  setGradeForm(createEmptyGradeForm());
+                  setGradeForm({ ...createEmptyGradeForm(), schoolYear: currentGradeYear(profile) });
                   setShowGradeForm(true);
                 }}
               >
@@ -396,27 +388,27 @@ export function FirstSetup({ onFinished, preview = false, resume = false }: Firs
 
       {step === 4 ? (
         <div className="first-setup-step">
-          <h1 className="first-setup-title">気になる大学はある？</h1>
-          <p className="first-setup-lead">大学名で検索できます。学部が決まっていなくても登録できます。</p>
+          <h1 className="first-setup-title">気になる{isHighSchool ? "高校" : "大学"}はある？</h1>
+          <p className="first-setup-lead">学校名で検索できます。学校だけでも登録できます。</p>
 
-          {candidates.length > 0 ? (
+          {visibleCandidates.length > 0 ? (
             <ul className="setup-mini-list">
-              {candidates.map((candidate) => (
+              {visibleCandidates.map((candidate) => (
                 <li key={candidate.id}>
                   <strong>{candidate.university}</strong>
-                  <span>{candidate.faculty.trim() ? candidate.faculty : "まだ決めていない"}</span>
+                  <span>{[candidate.studySchedule, candidate.faculty, candidate.department].filter(Boolean).join(" / ") || "まだ決めていない"}</span>
                 </li>
               ))}
             </ul>
           ) : null}
 
-          <UniversitySearchPanel onRegister={handleRegisterUniversity} showCancel={false} />
+          {isHighSchool ? <HighSchoolSearchPanel onRegister={handleRegisterUniversity} /> : <UniversitySearchPanel onRegister={handleRegisterUniversity} showCancel={false} />}
         </div>
       ) : null}
 
       {step === 5 ? (
         <div className="first-setup-step">
-          <h1 className="first-setup-title">OCの予定や、行った大学はある？</h1>
+          <h1 className="first-setup-title">{isHighSchool ? "学校見学の予定はある？" : "オープンキャンパス（OC）の予定はある？"}</h1>
           <p className="first-setup-lead">これから参加も、参加済みも残せます。何も登録せず進めても大丈夫です。</p>
           <OpenCampusCreatePanel
             events={events}
@@ -449,7 +441,7 @@ export function FirstSetup({ onFinished, preview = false, resume = false }: Firs
             <span className="welcome-note-icon" aria-hidden="true">
               <UiIcon name="lock" className="welcome-note-glyph" />
             </span>
-            <p>入力した情報は、この端末の中だけに保存されます。</p>
+            <p>最後に「進路ノートをはじめる」を押すと、このブラウザに保存されます。途中で閉じると入力は消えます。</p>
           </div>
 
           <div className="first-setup-actions">

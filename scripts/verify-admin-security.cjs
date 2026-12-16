@@ -20,6 +20,16 @@ const assert=require('node:assert/strict');const {runtime}=require('./security-t
  assert.equal(valid.status,303);assert.equal(valid.headers.get('location'),'https://example.test/admin/preview/setup');
  const set=valid.headers.get('set-cookie');for(const flag of ['HttpOnly','Secure','SameSite=strict','Path=/admin'])assert.ok(set.includes(flag));
  assert.ok(!set.includes(env.SHINROMII_ADMIN_PREVIEW_KEY));assert.equal(valid.headers.get('cache-control'),'private, no-store');
+ const logout=await route.POST(req('action=signout'));
+ assert.match(logout.headers.get('set-cookie'),/Max-Age=0/i);
+ assert.equal((await route.POST(req('action=signout','https://other.test'))).status,403);
+ const track=app.load('@/lib/admin-attempts').loginAttempts;
+ const forwarded=new Request('https://example.test',{headers:{'x-vercel-forwarded-for':'192.0.2.1'}});
+ assert.equal(track(forwarded),null);
+ env.VERCEL='1';
+ for(let i=0;i<5;i++)track(forwarded,0).failure();
+ assert.ok(track(forwarded,1).blocked);
+ assert.ok(!track(forwarded,301000).blocked);
  const safe=app.load('@/lib/safe-external-url').safeExternalUrl;
  for(const url of ['javascript:alert(1)','data:text/html,x','//evil.test','https://user:pass@example.test','https:\n//example.test',{},null])assert.equal(safe(url),undefined);
  assert.equal(safe('https://example.test'),'https://example.test/');

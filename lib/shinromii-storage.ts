@@ -1,27 +1,22 @@
+import type { SchoolComparison } from "@/lib/school-comparison";
+import { normalizeUniversityCandidate } from "@/lib/university-candidate";
 import { validateBackupStorage } from "@/lib/backup-validation";
 import { normalizePeriodSystem, type GradePeriodSystem } from "@/lib/grade-periods";
 import { normalizeSchoolSubjectsTemplate, getSchoolSubjectsTemplate, type SchoolSubjectsTemplate } from "@/lib/school-subject-templates";
 import { isDemoMode, scopedStorageKey } from "@/lib/shinromii-demo-mode";
 import { createDemoSample, upgradeDemoPeriods } from "@/lib/shinromii-demo-sample";
-import { aiNotes, campusDone, gradeRecords, openCampusEvents, qualifications, universities } from "@/data/mockData";
 import { normalizeEikenScores } from "@/lib/eiken";
 import { normalizeExamScores } from "@/lib/grading-rule";
-import { ensureAugust22OpenCampusPlans, migrateLegacyDummyOpenCampus } from "@/lib/oc-dummy-migration";
 import {
-  normalizeCampusEvaluation,
   normalizeCampusEvaluationEntries,
   normalizeCampusEvaluators,
   normalizeCampusEvaluations,
   normalizeOpenCampusEvent,
   createDefaultCampusEvaluators,
 } from "@/lib/oc-record";
-import { migrateLegacyDummyQualifications } from "@/lib/qualification-dummy-migration";
-import { migrateLegacyDummyUniversities } from "@/lib/university-dummy-migration";
-import { attachUniversityMasterIds, normalizeUniversityCandidate } from "@/lib/university-candidate";
 import {
   createDefaultIdentity,
   normalizeAiNoteMeta,
-  normalizeCampusEvaluationMeta,
   normalizeCampusEvaluationEntryMeta,
   normalizeGradeRecordMeta,
   normalizeIdentity,
@@ -34,7 +29,7 @@ import {
   type AuthMethod,
   type ShinromiiIdentity,
 } from "@/lib/shinromii-identity";
-import { recordAutosaveSnapshot } from "@/lib/shinromii-autosave";
+import { AUTOSAVE_HISTORY_KEY, recordAutosaveSnapshot } from "@/lib/shinromii-autosave";
 import type {
   AiNote,
   CampusEvaluation,
@@ -59,125 +54,22 @@ export type ShinromiiStorage = {
   campusEvaluators: CampusEvaluator[];
   campusEvaluations: Record<string, CampusEvaluationEntry[]>;
   universityCandidates: UniversityCandidate[];
+  schoolComparisons?: SchoolComparison[];
   gradeRecords: GradeRecord[];
   qualifications: QualificationRecord[];
   openCampusEvents: OpenCampusEvent[];
   profile: UserProfile;
   setupCompleted: boolean;
   identity: ShinromiiIdentity;
-  /** 明示されたデモ用ノートのみ、既定OCの自動追加を抑止する。 */
+  /** デモ専用の印。通常ノートには配布用の記録を補わない。 */
   meta?: { isSample: true; demoPeriodsVersion?: 2 };
   gradePeriodSystem?: GradePeriodSystem;
   schoolSubjects?: SchoolSubjectsTemplate;
 };
 
-type ShinromiiStorageV1 = {
-  version: 1;
-  aiNotes: AiNote[];
-  campusEvaluations: Record<string, CampusEvaluation>;
-};
-
-type ShinromiiStorageV2 = {
-  version: 2;
-  aiNotes: AiNote[];
-  campusEvaluations: Record<string, CampusEvaluation>;
-  universityCandidates: UniversityCandidate[];
-};
-
-type ShinromiiStorageV3 = {
-  version: 3;
-  aiNotes: AiNote[];
-  campusEvaluations: Record<string, CampusEvaluation>;
-  universityCandidates: UniversityCandidate[];
-  gradeRecords: GradeRecord[];
-  qualifications: QualificationRecord[];
-};
-
-type ShinromiiStorageV4 = Omit<ShinromiiStorage, "version" | "profile" | "setupCompleted"> & {
-  version: 4;
-};
-
-type ShinromiiStorageV5 = Omit<ShinromiiStorage, "version" | "profile" | "setupCompleted"> & {
-  version: 5;
-};
-
-type ShinromiiStorageV6 = Omit<ShinromiiStorage, "version" | "identity"> & {
-  version: 6;
-};
-
-type ShinromiiStorageV7 = Omit<ShinromiiStorage, "version" | "campusEvaluators" | "campusEvaluations"> & {
-  version: 7;
-  campusEvaluations: Record<string, CampusEvaluation>;
-};
-
-type ShinromiiStorageV8 = Omit<ShinromiiStorage, "version"> & {
-  version: 8;
-};
-
-/** v4までサンプルとして配布していた評定。実データへ置き換えるための目印。 */
-const legacyDummyGradeIds = new Set([
-  "grade-h2-1-japanese",
-  "grade-h2-1-english",
-  "grade-h2-1-math",
-  "grade-h2-1-info",
-  "grade-h1-3-japanese",
-  "grade-h1-3-english",
-  "grade-h1-3-math",
-  "grade-h1-3-biology",
-]);
-
-function replaceLegacyDummyGrades(storage: ShinromiiStorage, fallback: ShinromiiStorage): ShinromiiStorage {
-  const userRecords = storage.gradeRecords.filter((record) => !legacyDummyGradeIds.has(record.id));
-
-  if (userRecords.length === storage.gradeRecords.length) {
-    return storage;
-  }
-
-  return {
-    ...storage,
-    gradeRecords: [...fallback.gradeRecords, ...userRecords],
-  };
-}
-
-function buildDefaultEvaluations() {
-  return campusDone.reduce<Record<string, CampusEvaluationEntry[]>>((acc, item) => {
-    if (item.evaluation) {
-      acc[item.id] = normalizeCampusEvaluationEntries(item.id, item.evaluation);
-    }
-
-    return acc;
-  }, {});
-}
-
+/** Never seed a normal notebook, even before setup or when opening a deep link. */
 export function buildDefaultStorage(): ShinromiiStorage {
-  if (isDemoMode()) return createDemoSample();
-  const profile = createEmptyProfile();
-  const identity = createDefaultIdentity(profile);
-  const currentStudentProfileId = identity.session.currentStudentProfileId;
-  const campusEvaluators = createDefaultCampusEvaluators();
-
-  return {
-    version: STORAGE_VERSION,
-    aiNotes: aiNotes.map((note) => normalizeAiNoteMeta(note, currentStudentProfileId)),
-    campusEvaluators,
-    campusEvaluations: Object.fromEntries(
-      Object.entries(buildDefaultEvaluations()).map(([key, value]) => [
-        key,
-        value.map((entry) => normalizeCampusEvaluationEntryMeta(entry, currentStudentProfileId)),
-      ]),
-    ),
-    universityCandidates: attachUniversityMasterIds(universities).records.map((record) =>
-      normalizeUniversityCandidateMeta(normalizeUniversityCandidate(record), currentStudentProfileId),
-    ),
-    gradeRecords: gradeRecords.map((record) => normalizeGradeRecordMeta(record, currentStudentProfileId)),
-    qualifications: qualifications.map((record) => normalizeQualificationMeta(record, currentStudentProfileId)),
-    openCampusEvents: openCampusEvents.map((event) =>
-      normalizeOpenCampusEventMeta(normalizeOpenCampusEvent(event), currentStudentProfileId),
-    ),
-    profile,
-    identity,
-    setupCompleted: false,
-  };
+  return isDemoMode() ? createDemoSample() : createBlankShinromiiStorage();
 }
 
 /** 新規ユーザーの最初の保存用。配布シードは入れない。 */
@@ -207,10 +99,6 @@ function loadStorageForMutation(): ShinromiiStorage {
   }
 
   return loadShinromiiStorage();
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 /** 得点は保存時期によって形が違うため、読み込み時に現在の形へそろえる。 */
@@ -307,6 +195,7 @@ function storageSnapshotPayload(storage: ShinromiiStorage) {
     campusEvaluators: storage.campusEvaluators,
     campusEvaluations: storage.campusEvaluations,
     universityCandidates: storage.universityCandidates,
+    ...(storage.schoolComparisons?.length ? { schoolComparisons: storage.schoolComparisons } : {}),
     gradeRecords: storage.gradeRecords,
     qualifications: storage.qualifications,
     openCampusEvents: storage.openCampusEvents,
@@ -368,6 +257,7 @@ function coerceStorageValues(
           normalizeUniversityCandidateMeta(normalizeUniversityCandidate(record), currentStudentProfileId),
         )
       : fallback.universityCandidates,
+    ...(parsed.schoolComparisons?.length ? { schoolComparisons: parsed.schoolComparisons } : {}),
     gradeRecords: Array.isArray(parsed.gradeRecords)
       ? normalizeGradeRecords(parsed.gradeRecords).map((record) =>
           normalizeGradeRecordMeta(record, currentStudentProfileId),
@@ -395,7 +285,7 @@ function coerceStorageValues(
 export function parseBackupStorageData(candidate: unknown): ShinromiiStorage | null {
   if (!validateBackupStorage(candidate, STORAGE_VERSION)) return null;
   try {
-    return coerceStorageValues(candidate as Partial<ShinromiiStorage>, buildDefaultStorage(), { fromBackup: true });
+    return coerceStorageValues(candidate as Partial<ShinromiiStorage>, createBlankShinromiiStorage(), { fromBackup: true });
   } catch {
     return null;
   }
@@ -405,187 +295,42 @@ function canUseStorage() {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
 }
 
-function applyStorageMaintenanceMigrations(storage: ShinromiiStorage): {
-  storage: ShinromiiStorage;
-  changed: boolean;
-} {
-  if (isDemoMode()) return { storage, changed: false };
-
-  const migratedQualifications = migrateLegacyDummyQualifications(storage.qualifications);
-  const migratedUniversities = migrateLegacyDummyUniversities(storage.universityCandidates);
-  const linkedUniversities = attachUniversityMasterIds(migratedUniversities.records);
-  const migratedOpenCampus = migrateLegacyDummyOpenCampus(
-    storage.openCampusEvents,
-    storage.campusEvaluations,
-  );
-  const plannedOpenCampus = storage.meta?.isSample === true
-    ? { events: migratedOpenCampus.events, changed: false }
-    : ensureAugust22OpenCampusPlans(migratedOpenCampus.events);
-
-  if (
-    !migratedQualifications.changed &&
-    !migratedUniversities.changed &&
-    !linkedUniversities.changed &&
-    !migratedOpenCampus.changed &&
-    !plannedOpenCampus.changed
-  ) {
-    return { storage, changed: false };
-  }
-
-  return {
-    changed: true,
-    storage: {
-      ...storage,
-      campusEvaluators: normalizeCampusEvaluators(storage.campusEvaluators),
-      qualifications: migratedQualifications.records,
-      universityCandidates: linkedUniversities.records.map((record) => normalizeUniversityCandidate(record)),
-      openCampusEvents: plannedOpenCampus.events.map((event) => normalizeOpenCampusEvent(event)),
-      campusEvaluations: normalizeCampusEvaluations(migratedOpenCampus.evaluations),
-    },
-  };
-}
-
-function persistStorageMaintenanceMigrations(
-  storage: ShinromiiStorage,
-  changedBeforeMaintenance = false,
-): ShinromiiStorage {
-  const upgraded = isDemoMode() ? upgradeDemoPeriods(storage) : storage;
-  changedBeforeMaintenance ||= upgraded !== storage;
-  const result = applyStorageMaintenanceMigrations(upgraded);
-
-  if (!result.changed && !changedBeforeMaintenance) {
-    return storage;
-  }
-
-  saveShinromiiStorage(result.storage);
-  return result.storage;
-}
-
+// A migration may normalize the shape, but never invent or remove user records.
 function readShinromiiStorageInternal(options: { persistMaintenanceMigrations: boolean }): ShinromiiStorage {
   const fallback = buildDefaultStorage();
-
-  if (!canUseStorage()) {
-    return fallback;
-  }
-
+  if (!canUseStorage()) return fallback;
   try {
     const raw = window.localStorage.getItem(scopedStorageKey(STORAGE_KEY));
-
-    if (!raw) {
-      return fallback;
+    if (raw === null) return fallback;
+    const parsed = JSON.parse(raw);
+    if (!Number.isInteger(parsed?.version) || parsed.version < 1 || parsed.version > STORAGE_VERSION) return fallback;
+    const normalized = coerceStorageValues(parsed, fallback, { existingInstallation: parsed.version < STORAGE_VERSION });
+    if (options.persistMaintenanceMigrations && isDemoMode()) {
+      const upgraded = upgradeDemoPeriods(normalized);
+      if (upgraded !== normalized) saveShinromiiStorage(upgraded);
+      return upgraded;
     }
-
-    const parsed = JSON.parse(raw) as Partial<
-      | ShinromiiStorage
-      | ShinromiiStorageV1
-      | ShinromiiStorageV2
-      | ShinromiiStorageV3
-      | ShinromiiStorageV4
-      | ShinromiiStorageV5
-      | ShinromiiStorageV6
-      | ShinromiiStorageV7
-      | ShinromiiStorageV8
-    >;
-
-    if (parsed.version === 1) {
-      const changedBeforeMaintenance = true;
-      const next = coerceStorageValues(parsed as Partial<ShinromiiStorageV1>, fallback, {
-        existingInstallation: true,
-      });
-
-      return options.persistMaintenanceMigrations
-        ? persistStorageMaintenanceMigrations(next, changedBeforeMaintenance)
-        : next;
-    }
-
-    if (parsed.version === 2) {
-      const changedBeforeMaintenance = true;
-      const next = coerceStorageValues(parsed as Partial<ShinromiiStorageV2>, fallback, {
-        existingInstallation: true,
-      });
-
-      return options.persistMaintenanceMigrations
-        ? persistStorageMaintenanceMigrations(next, changedBeforeMaintenance)
-        : next;
-    }
-
-    if (parsed.version === 3) {
-      const coerced = coerceStorageValues(parsed as Partial<ShinromiiStorageV3>, fallback, {
-        existingInstallation: true,
-      });
-      const next = replaceLegacyDummyGrades(coerced, fallback);
-      const changedBeforeMaintenance = true;
-
-      return options.persistMaintenanceMigrations
-        ? persistStorageMaintenanceMigrations(next, changedBeforeMaintenance)
-        : next;
-    }
-
-    if (parsed.version === 4) {
-      const coerced = coerceStorageValues(parsed as Partial<ShinromiiStorageV4>, fallback, {
-        existingInstallation: true,
-      });
-      const next = replaceLegacyDummyGrades(coerced, fallback);
-      const changedBeforeMaintenance = true;
-
-      return options.persistMaintenanceMigrations
-        ? persistStorageMaintenanceMigrations(next, changedBeforeMaintenance)
-        : next;
-    }
-
-    if (parsed.version === 5) {
-      const changedBeforeMaintenance = true;
-      const next = coerceStorageValues(parsed as Partial<ShinromiiStorageV5>, fallback, {
-        existingInstallation: true,
-      });
-
-      return options.persistMaintenanceMigrations
-        ? persistStorageMaintenanceMigrations(next, changedBeforeMaintenance)
-        : next;
-    }
-
-    if (parsed.version === 6) {
-      const changedBeforeMaintenance = true;
-      const next = coerceStorageValues(parsed as Partial<ShinromiiStorageV6>, fallback, {
-        existingInstallation: true,
-      });
-
-      return options.persistMaintenanceMigrations
-        ? persistStorageMaintenanceMigrations(next, changedBeforeMaintenance)
-        : next;
-    }
-
-    if (parsed.version === 7) {
-      const changedBeforeMaintenance = true;
-      const next = coerceStorageValues(parsed as Partial<ShinromiiStorageV7>, fallback, {
-        existingInstallation: true,
-      });
-
-      return options.persistMaintenanceMigrations
-        ? persistStorageMaintenanceMigrations(next, changedBeforeMaintenance)
-        : next;
-    }
-
-    if (parsed.version === 8) {
-      const changedBeforeMaintenance = true;
-      const next = coerceStorageValues(parsed as Partial<ShinromiiStorageV8>, fallback, {
-        existingInstallation: true,
-      });
-
-      return options.persistMaintenanceMigrations
-        ? persistStorageMaintenanceMigrations(next, changedBeforeMaintenance)
-        : next;
-    }
-
-    if (parsed.version !== STORAGE_VERSION) {
-      return fallback;
-    }
-
-    const next = coerceStorageValues(parsed as Partial<ShinromiiStorage>, fallback);
-    return options.persistMaintenanceMigrations ? persistStorageMaintenanceMigrations(next, false) : next;
+    return normalized;
   } catch {
     return fallback;
   }
+}
+
+export function notebookRevision() {
+  return window.localStorage.getItem(scopedStorageKey(STORAGE_KEY));
+}
+
+export function checkNotebookReadable() {
+  const raw = notebookRevision();
+  if (raw === null) return;
+  try {
+    const value = JSON.parse(raw);
+    if (value?.version === STORAGE_VERSION && validateBackupStorage(value, STORAGE_VERSION)) return;
+    // The first three schemas did not yet include all collections.
+    if (Number.isInteger(value?.version) && value.version >= 1 && value.version < STORAGE_VERSION &&
+        validateBackupStorage({ ...createBlankShinromiiStorage(), ...value }, STORAGE_VERSION)) return;
+  } catch { /* keep unreadable or newer data intact */ }
+  throw new Error("保存済みのノートを読み取れません。上書きを止めました。元のデータを保管してください。");
 }
 
 export function readShinromiiStorageSnapshot(): ShinromiiStorage {
@@ -601,31 +346,37 @@ export function loadShinromiiStorage(): ShinromiiStorage {
 }
 
 export function saveShinromiiStorage(next: ShinromiiStorage) {
-  if (!canUseStorage()) {
-    return;
-  }
-
+  if (!canUseStorage()) throw new Error("このブラウザでは保存できません。");
+  checkNotebookReadable();
   const payload = storageSnapshotPayload({
     ...next,
     ...(isDemoMode() ? { meta: { ...next.meta, isSample: true as const } } : {}),
     version: STORAGE_VERSION,
   });
-
-  try {
-    const raw = window.localStorage.getItem(scopedStorageKey(STORAGE_KEY));
-
-    if (raw) {
-      const previous = parseBackupStorageData(JSON.parse(raw));
-
-      if (previous && JSON.stringify(storageSnapshotPayload(previous)) !== JSON.stringify(payload)) {
-        recordAutosaveSnapshot(storageSnapshotPayload(previous));
-      }
-    }
-  } catch {
-    // 履歴の失敗で本体保存は止めない
+  const serialized = JSON.stringify(payload);
+  if (!validateBackupStorage(JSON.parse(serialized), STORAGE_VERSION)) {
+    throw new Error("内容を確認できなかったため、保存を中止しました。入力内容を控えてください。");
   }
-
-  window.localStorage.setItem(scopedStorageKey(STORAGE_KEY), JSON.stringify(payload));
+  const raw = notebookRevision();
+  if (raw === serialized) return;
+  const historyKey = scopedStorageKey(AUTOSAVE_HISTORY_KEY);
+  const lastHistory = window.localStorage.getItem(historyKey);
+  const previous = raw === null ? null : readShinromiiStorageSnapshot();
+  // Keep both the previous document and its previous undo slot when a write fails.
+  let recorded = false;
+  try {
+    if (previous) {
+      recordAutosaveSnapshot(storageSnapshotPayload(previous));
+      recorded = true;
+    }
+    window.localStorage.setItem(scopedStorageKey(STORAGE_KEY), serialized);
+  } catch (error) {
+    if (recorded) {
+      if (lastHistory === null) window.localStorage.removeItem(historyKey);
+      else window.localStorage.setItem(historyKey, lastHistory);
+    }
+    throw error;
+  }
   window.dispatchEvent(new CustomEvent(STORAGE_UPDATED_EVENT));
 }
 
@@ -820,10 +571,13 @@ export function saveQualifications(nextQualifications: QualificationRecord[]) {
   });
 }
 
-export function saveOpenCampusEvents(nextOpenCampusEvents: OpenCampusEvent[]) {
+export function saveOpenCampusEvents(nextOpenCampusEvents: OpenCampusEvent[], removedId?: string) {
   const current = loadStorageForMutation();
   saveShinromiiStorage({
     ...current,
+    ...(removedId ? {
+      campusEvaluations: Object.fromEntries(Object.entries(current.campusEvaluations).filter(([id]) => id !== removedId)),
+    } : {}),
     openCampusEvents: nextOpenCampusEvents.map((event) =>
       normalizeOpenCampusEventMeta(
         normalizeOpenCampusEvent(event),
