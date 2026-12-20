@@ -411,6 +411,7 @@ export function FirstSetup({ onFinished, preview = false, resume = false }: Firs
           <h1 className="first-setup-title">{isHighSchool ? "学校見学の予定はある？" : "オープンキャンパス（OC）の予定はある？"}</h1>
           <p className="first-setup-lead">これから参加も、参加済みも残せます。何も登録せず進めても大丈夫です。</p>
           <OpenCampusCreatePanel
+            candidates={visibleCandidates}
             events={events}
             campusEvaluators={campusEvaluators}
             evaluations={evaluations}

@@ -306,6 +306,28 @@
   display: none;
 }
 
+.compare-visits .compare-columns { margin-top: 12px; font-size: .9rem; }
+.compare-visits button {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+  min-height: 46px;
+  margin-top: 10px;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--tone-oc-bg);
+  color: var(--tone-oc);
+  font-weight: 700;
+  font-size: .86rem;
+}
+.compare-visits button:disabled { opacity: .55; cursor: default; }
+.compare-visits small { display: block; font-weight: 500; }
+.compare-result { padding-block: 8px; }
+.compare-result > div { border-top: 1px solid var(--line-strong); margin-top: 6px; padding-top: 6px; }
+.compare-result small { color: var(--ink-sub); }
+.compare-result p { white-space: pre-wrap; color: var(--tone-oc); }
+
 @media (max-width: 380px) {
   .compare-card { padding: 11px; }
   .compare-heading h2 { font-size: .93rem; }
@@ -315,7 +337,7 @@
 }
 
 @media print {
-  body:has(.compare-print) :is(.app-backdrop, .compare-toolbar, .compare-notes, .compare-reselect),
+  body:has(.compare-print) :is(.app-backdrop, .compare-toolbar, .compare-notes, .compare-reselect, .compare-visits),
   body:has(.compare-print) .mobile-frame > :not(.content-area),
   body:has(.compare-print) .content-area > :not(.compare-view) {
     display: none !important;

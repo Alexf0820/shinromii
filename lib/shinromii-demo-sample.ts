@@ -1,6 +1,8 @@
 import type { ShinromiiStorage } from "@/lib/shinromii-storage";
 import { createEmptyProfile, SUBJECT_SUGGESTIONS } from "@/lib/user-profile";
 import { createDefaultCampusEvaluators, normalizeCampusEvaluations } from "@/lib/oc-record";
+import { orientComparison } from "@/lib/school-comparison";
+import { localDate } from "@/lib/local-date";
 import { resolveGradePeriod } from "@/lib/grade-periods";
 
 /** 実データや既存シードを参照しない、デモ専用の架空ノート。 */
@@ -21,9 +23,9 @@ export function createDemoSample(): ShinromiiStorage {
     careerMemo: "【架空デモ】進路は検討中。推薦と一般の両方を確認する。",
   };
   const schools = [
-    { id: "toyo", name: "東洋大学", faculty: "社会学部", date: "2026-08-08", status: "参加済み" as const },
-    { id: "senshu", name: "専修大学", faculty: "ネットワーク情報学部", date: "2026-09-26", status: "予約済み" as const },
-    { id: "komazawa", name: "駒澤大学", faculty: "経営学部", date: "2026-08-23", status: "参加済み" as const },
+    { id: "toyo", name: "青葉大学（架空）", faculty: "社会学部", date: "2026-08-08", status: "参加済み" as const },
+    { id: "senshu", name: "港大学（架空）", faculty: "ネットワーク情報学部", date: "2026-09-26", status: "予約済み" as const },
+    { id: "komazawa", name: "森の丘大学（架空）", faculty: "経営学部", date: "2026-08-23", status: "参加済み" as const },
   ];
   const scores = [66, 61, 69, 73, 54, 60, 57, 66, 75, 67, 76, 72, 74, 77];
   return {
@@ -54,9 +56,26 @@ export function createDemoSample(): ShinromiiStorage {
     }),
     aiNotes: [
       { id: "sample-note-1", consultedAt: "2026-09-05", provider: "その他", title: "【架空デモ】入試方法の比較", consultationBody: "推薦・総合型・一般をどう比べる？", answerBody: "【架空の回答例】興味と日々の学習を整理し、出願条件は公式情報で確認する。", summary: "学部選びと学習を続けながら比較する。", relatedSchool: "", helpful: 4, freeNote: "実際のAI回答ではありません。", ...meta },
-      { id: "sample-note-2", consultedAt: "2026-09-08", provider: "その他", title: "【架空デモ】次のOCで見ること", consultationBody: "学部の学びと雰囲気を知りたい。", answerBody: "【架空の回答例】質問を準備し、家族と感想を比べる。", summary: "次回は入試説明も聞きたい。", relatedSchool: "専修大学", helpful: 3, freeNote: "実際の相談記録ではありません。", ...meta },
+      { id: "sample-note-2", consultedAt: "2026-09-08", provider: "その他", title: "【架空デモ】次のOCで見ること", consultationBody: "学部の学びと雰囲気を知りたい。", answerBody: "【架空の回答例】質問を準備し、家族と感想を比べる。", summary: "次回は入試説明も聞きたい。", relatedSchool: "港大学（架空）", helpful: 3, freeNote: "実際の相談記録ではありません。", ...meta },
     ],
   };
+}
+
+/** Seed a first visit only for a brand-new demo. Existing notebooks are never reset. */
+export function createVisitDemo() {
+  const data = createDemoSample();
+  const [first, second] = data.universityCandidates;
+  const pair = orientComparison(undefined, first.id, second.id);
+  pair.left.student = { commute: "電車で35分", learning: "地域の調査実習", questions: "朝の実習は何時から？" };
+  pair.right.student = { commute: "バスで50分", learning: "アプリ制作", questions: "実習は週に何回ありますか？" };
+  pair.right.guardian.questions = "実習の後もバスで帰れますか？";
+  data.schoolComparisons = [pair];
+  const visit = data.openCampusEvents[1];
+  const next = new Date();
+  next.setDate(next.getDate() + 3);
+  visit.eventDate = localDate(next);
+  visit.meetingPlace = "正門の受付（架空）";
+  return data;
 }
 
 /** Built-in old demo only: append missing second-period subjects once; keep all edits. */

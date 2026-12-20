@@ -1,0 +1,98 @@
+.target {
+  scroll-margin-top: 76px;
+  overflow-wrap: anywhere;
+}
+
+.schoolRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.schoolPicker {
+  width: 9em;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background-color: var(--tone-ai-bg);
+  color: var(--tone-ai);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.schoolName,
+.schoolLink {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tone-ai);
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  margin: 6px 0 0;
+}
+
+.schoolLink {
+  min-height: 46px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--tone-ai-bg);
+  text-align: left;
+  margin: 0;
+}
+
+.schoolName svg,
+.schoolLink svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+}
+
+.schoolLink span {
+  flex: 1;
+  min-width: 0;
+}
+
+.required {
+  padding: 2px 6px;
+  color: var(--tone-ai);
+  background: var(--tone-ai-bg);
+  border-radius: 6px;
+  font-size: 0.74rem;
+}
+
+.extras {
+  padding: 0 12px;
+  border-radius: 14px;
+  background: #f8fafd;
+  border: 1px solid var(--card-line);
+}
+
+.extras summary {
+  min-height: 46px;
+  padding: 12px 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--tone-ai);
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.extras > div {
+  padding: 4px 0 14px;
+}
+
+.consultation {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  max-width: calc(100% - 1.5em);
+  vertical-align: middle;
+}

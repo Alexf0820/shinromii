@@ -4,6 +4,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useNotebookNavigation } from "@/lib/notebook-navigation";
 import { BrandAccountLink } from "@/components/BrandAccountLink";
 import { BrandMark } from "@/components/BrandMark";
 import { FirstSetup } from "@/components/FirstSetup";
@@ -55,8 +56,8 @@ const pageMeta: Record<string, PageMeta> = {
     tone: "university",
   },
   "/open-campus": {
-    title: "オープンキャンパス",
-    subtitle: "学校見学（OC）の予定と参加後の感想をまとめる",
+    title: "学校見学・OC",
+    subtitle: "予定や当日の質問、見学後の感想をまとめる",
     icon: "campus",
     tone: "campus",
   },
@@ -179,6 +180,7 @@ export function AppShell({ children }: AppShellProps) {
     }
   }
   const router = useRouter();
+  useNotebookNavigation();
   const [onboarding, setOnboarding] = useState<OnboardingStep>("none");
   const [resumeSetup, setResumeSetup] = useState(false);
   const [progressionStage, setProgressionStage] = useState<ProgressionStageId | "">("university");

@@ -11,13 +11,18 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEve
 import { CardActionBar } from "@/components/CardActionBar";
 import { SectionHeader } from "@/components/SectionHeader";
 import { ScoreSelector } from "@/components/ScoreSelector";
+import { VisitDay } from "@/components/open-campus/VisitDay";
+import { VisitCreateFields, fillVisitSchool } from "@/components/open-campus/VisitCreateFields";
+import styles from "@/components/open-campus/VisitActions.module.css";
+import { useNotebookIntent } from "@/lib/notebook-navigation";
+import { createEmptyEventForm, type EventFormState } from "@/lib/oc-form";
 import { UiIcon } from "@/components/UiIcon";
 import type {
   CampusEvaluation,
   CampusEvaluationEntry,
   CampusEvaluationCategory,
   CampusEvaluator,
-  OcLookForId,
+  UniversityCandidate,
   OcPointTagId,
   OcSimpleMark,
   OpenCampusAttachmentMeta,
@@ -82,26 +87,6 @@ type AttachmentPreview = {
   available: boolean;
   kind: AttachmentKind;
   objectUrl: string | null;
-};
-
-type EventFormState = {
-  id: string;
-  university: string;
-  facultyDepartment: string;
-  eventName: string;
-  eventType: string;
-  eventDate: string;
-  startTime: string;
-  endTime: string;
-  status: OpenCampusStatus;
-  companionMemo: string;
-  meetingPlace: string;
-  accessMemo: string;
-  dayMemo: string;
-  links: OpenCampusLink[];
-  attachments: OpenCampusAttachmentMeta[];
-  lookFor: OcLookForId[];
-  lookForOther: string;
 };
 
 type EvaluationEditorTarget = {
@@ -181,28 +166,6 @@ function createEmptyLink(): OpenCampusLink {
     url: "",
     createdAt: now,
     updatedAt: now,
-  };
-}
-
-function createEmptyEventForm(): EventFormState {
-  return {
-    id: createId("oc"),
-    university: "",
-    facultyDepartment: "",
-    eventName: "オープンキャンパス",
-    eventType: "オープンキャンパス",
-    eventDate: todayString(),
-    startTime: "",
-    endTime: "",
-    status: "予約済み",
-    companionMemo: "",
-    meetingPlace: "",
-    accessMemo: "",
-    dayMemo: "",
-    links: [],
-    attachments: [],
-    lookFor: [],
-    lookForOther: "",
   };
 }
 
@@ -371,9 +334,14 @@ export function OpenCampusClient() {
   const [evaluationChooserEventId, setEvaluationChooserEventId] = useState<string | null>(null);
   const [newEvaluatorName, setNewEvaluatorName] = useState("");
   const [isCreatingEvent, setIsCreatingEvent] = useState(false);
-  const [createIntent, setCreateIntent] = useState<"upcoming" | "done">("upcoming");
+  const [candidates, setCandidates] = useState<UniversityCandidate[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [dayId, setDayId] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const intent = useNotebookIntent("visits");
+  const handledIntent = useRef<typeof intent>(null);
   const [pendingEvalInviteId, setPendingEvalInviteId] = useState<string | null>(null);
-  const [eventForm, setEventForm] = useState<EventFormState>(createEmptyEventForm());
+  const [eventForm, setEventForm] = useState<EventFormState>(createEmptyEventForm);
   const [evaluationForm, setEvaluationForm] = useState<CampusEvaluation>(createEmptyEvaluation());
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
   const [isValidatingAttachments, setIsValidatingAttachments] = useState(false);
@@ -403,13 +371,60 @@ export function OpenCampusClient() {
   const evalEditorRef = useRef<HTMLElement | null>(null);
   const attachmentsAvailable = isAttachmentStorageAvailable();
 
-  useEffect(() => {
+  function readNotebook() {
     const stored = loadShinromiiStorage();
     setEvents(stored.openCampusEvents);
     setCampusEvaluators(stored.campusEvaluators);
     setEvaluations(stored.campusEvaluations);
-    setSelectedId(null);
+    const highSchool = stored.profile.progressionStage === "high-school";
+    setCandidates(stored.universityCandidates.filter((school) => (school.schoolKind === "high-school") === highSchool));
+    setLoaded(true);
+    return stored;
+  }
+
+  useEffect(() => {
+    readNotebook();
   }, []);
+
+  useEffect(() => {
+    if (!loaded || !intent || handledIntent.current === intent) return;
+    handledIntent.current = intent;
+    setNotice("");
+    if (intent.kind === "visit-new") {
+      const school = candidates.find((item) => item.id === intent.candidateId);
+      if (school) openCreateEvent(school);
+      else setNotice("この候補は見つかりませんでした。学校名を確認してください。");
+      return;
+    }
+
+    const event = events.find((item) => item.id === intent.eventId);
+    if (!event) {
+      setNotice("この予定は見つかりませんでした。一覧から選び直してください。");
+    } else if (intent.kind === "visit-day" && event.status !== "不参加") {
+      openVisitDay(event);
+    } else if (intent.kind === "visit-review" && event.status === "参加済み") {
+      openEvaluationChooser(event.id, { scrollToEvaluation: true });
+    } else {
+      setSelectedId(event.id);
+      setPendingScrollId(event.id);
+    }
+  }, [loaded, intent, candidates, events]);
+
+  function openVisitDay(event: OpenCampusEvent) {
+    setSelectedId(null);
+    setEvaluationChooserEventId(null);
+    setDayId(event.id);
+    window.scrollTo(0, 0);
+  }
+
+  function closeVisitDay() {
+    const latest = readNotebook();
+    const selected = latest.openCampusEvents.find((item) => item.id === dayId);
+    setDayId(null);
+    setSelectedId(selected?.id ?? null);
+    setPendingScrollId(selected?.id ?? null);
+    if (!selected) setNotice("この予定は削除されています。");
+  }
 
   useEffect(() => {
     return () => {
@@ -678,10 +693,9 @@ export function OpenCampusClient() {
     setIsValidatingAttachments(false);
   }
 
-  function openCreateEvent() {
+  function openCreateEvent(candidate?: UniversityCandidate) {
     resetAttachmentValidation();
     setIsCreatingEvent(true);
-    setCreateIntent("upcoming");
     setPendingEvalInviteId(null);
     setEditingEventId(null);
     setEditingEvaluationTarget(null);
@@ -692,7 +706,8 @@ export function OpenCampusClient() {
     setPendingEvaluationSectionScrollId(null);
     setPendingEditScrollId(null);
     setPendingEvalScrollId(null);
-    setEventForm(createEmptyEventForm());
+    const empty = createEmptyEventForm();
+    setEventForm(candidate?.university ? fillVisitSchool(empty, candidate) : empty);
     setEvaluationForm(createEmptyEvaluation());
     setPendingAttachments([]);
     setRemovedAttachmentIds([]);
@@ -721,7 +736,6 @@ export function OpenCampusClient() {
   function closeEventEditor() {
     resetAttachmentValidation();
     setIsCreatingEvent(false);
-    setCreateIntent("upcoming");
     setEditingEventId(null);
     setPendingEditScrollId(null);
     setEventForm(createEmptyEventForm());
@@ -833,25 +847,6 @@ export function OpenCampusClient() {
 
   function handleDeferAttendance(eventId: string) {
     setDeferredAttendanceIds((current) => (current.includes(eventId) ? current : [...current, eventId]));
-  }
-
-  function setCreateKind(intent: "upcoming" | "done") {
-    setCreateIntent(intent);
-    setEventForm((current) => {
-      if (intent === "done") {
-        return {
-          ...current,
-          status: "参加済み",
-          eventDate: current.eventDate === todayString() ? "" : current.eventDate,
-        };
-      }
-
-      return {
-        ...current,
-        status: "予約済み",
-        eventDate: current.eventDate || todayString(),
-      };
-    });
   }
 
   function updateEventForm<K extends keyof EventFormState>(key: K, value: EventFormState[K]) {
@@ -1084,7 +1079,7 @@ export function OpenCampusClient() {
           <div className="oc-attend-prompt oc-eval-invite">
             <p className="oc-attend-prompt-title">登録しました。続けて評価しますか？</p>
             <div className="oc-attend-actions">
-              <button type="button" className="card-action primary" onClick={() => openEvaluationChooser(event.id)}>
+              <button type="button" className="card-action primary" onClick={() => openEvaluationChooser(event.id, { scrollToEvaluation: true })}>
                 30秒で評価する
               </button>
               <button
@@ -1096,6 +1091,14 @@ export function OpenCampusClient() {
               </button>
             </div>
           </div>
+        ) : null}
+
+        {event.status !== "不参加" && !editingEventId && !editingEvaluationTarget && !isCreatingEvent ? (
+          <button type="button" className={styles.day} onClick={() => openVisitDay(event)}>
+            <UiIcon name="campus" aria-hidden="true" />
+            見学当日モード
+            <UiIcon name="chevron-right" aria-hidden="true" />
+          </button>
         ) : null}
 
         <CardActionBar
@@ -1118,7 +1121,7 @@ export function OpenCampusClient() {
                     onClick: () =>
                       editingEvaluationTarget?.eventId === event.id
                         ? closeEvaluationEditor()
-                        : openEvaluationChooser(event.id),
+                        : openEvaluationChooser(event.id, { scrollToEvaluation: true }),
                   },
                 ]
               : []),
@@ -1136,7 +1139,7 @@ export function OpenCampusClient() {
 
   function renderEventEditor(title: string, description: string, editorId?: string) {
     const isCreate = !editorId;
-    const isDoneCreate = isCreate && createIntent === "done";
+    const isDoneCreate = isCreate && eventForm.status === "参加済み";
 
     return (
       <section
@@ -1151,27 +1154,7 @@ export function OpenCampusClient() {
 
         <div className="form-stack">
           {isCreate ? (
-            <div className="field-block">
-              <span className="field-label">参加状況</span>
-              <div className="oc-intent-toggle">
-                <button
-                  type="button"
-                  className={`choice-chip oc-choice-chip ${createIntent === "upcoming" ? "active" : ""}`}
-                  aria-pressed={createIntent === "upcoming"}
-                  onClick={() => setCreateKind("upcoming")}
-                >
-                  これから参加
-                </button>
-                <button
-                  type="button"
-                  className={`choice-chip oc-choice-chip ${createIntent === "done" ? "active" : ""}`}
-                  aria-pressed={createIntent === "done"}
-                  onClick={() => setCreateKind("done")}
-                >
-                  参加済み
-                </button>
-              </div>
-            </div>
+            <VisitCreateFields candidates={candidates} form={eventForm} onChange={setEventForm} />
           ) : null}
 
           <div className="field-grid">
@@ -1209,20 +1192,7 @@ export function OpenCampusClient() {
             </label>
 
             <label className="field-block">
-              <span className="field-label">イベント種別</span>
-              <input
-                className="text-input"
-                type="text"
-                value={eventForm.eventType}
-                onChange={(event) => updateEventForm("eventType", event.target.value)}
-                placeholder="例: 体験授業"
-              />
-            </label>
-          </div>
-
-          <div className="field-grid">
-            <label className="field-block">
-              <span className="field-label">{isDoneCreate ? "参加日" : "開催日"}</span>
+              <span className="field-label">{isDoneCreate ? "参加日" : "開催日"}（任意）</span>
               <input
                 className="text-input"
                 type="date"
@@ -1231,7 +1201,9 @@ export function OpenCampusClient() {
               />
             </label>
 
-            {isCreate ? null : (
+          </div>
+
+          {!isCreate ? (
             <label className="field-block">
               <span className="field-label">状態</span>
               <select
@@ -1247,342 +1219,278 @@ export function OpenCampusClient() {
                 <option value="不参加">不参加</option>
               </select>
             </label>
-            )}
-          </div>
+          ) : null}
 
-          {isDoneCreate ? (
-            <details className="oc-detail-fold">
-              <summary className="oc-detail-fold-summary">準備・当日の情報（任意）</summary>
-              <div className="form-stack top-gap">
-          <div className="field-grid">
-            <label className="field-block">
-              <span className="field-label">開始時間</span>
-              <input
-                className="text-input"
-                type="time"
-                value={eventForm.startTime}
-                onChange={(event) => updateEventForm("startTime", event.target.value)}
-              />
-            </label>
-
-            <label className="field-block">
-              <span className="field-label">終了時間</span>
-              <input
-                className="text-input"
-                type="time"
-                value={eventForm.endTime}
-                onChange={(event) => updateEventForm("endTime", event.target.value)}
-              />
-            </label>
-          </div>
-
-          <div className="field-block">
-            <span className="field-label">今回、見ておきたいこと（任意）</span>
-            <div className="choice-chips oc-choice-chips">
-              {OC_LOOK_FOR_OPTIONS.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  className={`choice-chip oc-choice-chip ${eventForm.lookFor.includes(option.id) ? "active" : ""}`}
-                  aria-pressed={eventForm.lookFor.includes(option.id)}
-                  onClick={() =>
-                    updateEventForm("lookFor", toggleIdList(eventForm.lookFor, option.id))
-                  }
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-            {eventForm.lookFor.includes("other") ? (
-              <label className="field-block top-gap">
-                <span className="field-label">その他</span>
+          <details className={`oc-detail-fold ${styles.fold}`}>
+            <summary className="oc-detail-fold-summary">
+              <UiIcon name="calendar" aria-hidden="true" />
+              種別・時間・集合場所・メモ（任意）
+              <UiIcon name="chevron-right" aria-hidden="true" />
+            </summary>
+            <div className="form-stack top-gap">
+              <label className="field-block">
+                <span className="field-label">イベント種別</span>
                 <input
                   className="text-input"
                   type="text"
-                  value={eventForm.lookForOther}
-                  onChange={(event) => updateEventForm("lookForOther", event.target.value)}
+                  value={eventForm.eventType}
+                  onChange={(event) => updateEventForm("eventType", event.target.value)}
+                  placeholder="例: 体験授業"
                 />
               </label>
-            ) : null}
-          </div>
+              <div className="field-grid">
+                <label className="field-block">
+                  <span className="field-label">開始時間</span>
+                  <input
+                    className="text-input"
+                    type="time"
+                    value={eventForm.startTime}
+                    onChange={(event) => updateEventForm("startTime", event.target.value)}
+                  />
+                </label>
 
-          <label className="field-block">
-            <span className="field-label">同伴者メモ（任意）</span>
-            <input
-              className="text-input"
-              type="text"
-              value={eventForm.companionMemo}
-              onChange={(event) => updateEventForm("companionMemo", event.target.value)}
-            />
-          </label>
-
-          <label className="field-block">
-            <span className="field-label">集合場所（任意）</span>
-            <input
-              className="text-input"
-              type="text"
-              value={eventForm.meetingPlace}
-              onChange={(event) => updateEventForm("meetingPlace", event.target.value)}
-            />
-          </label>
-
-          <label className="field-block">
-            <span className="field-label">アクセス・行き方メモ（任意）</span>
-            <textarea
-              className="text-area"
-              rows={3}
-              value={eventForm.accessMemo}
-              onChange={(event) => updateEventForm("accessMemo", event.target.value)}
-            />
-          </label>
+                <label className="field-block">
+                  <span className="field-label">終了時間</span>
+                  <input
+                    className="text-input"
+                    type="time"
+                    value={eventForm.endTime}
+                    onChange={(event) => updateEventForm("endTime", event.target.value)}
+                  />
+                </label>
               </div>
-            </details>
-          ) : (
-            <>
-          <div className="field-grid">
-            <label className="field-block">
-              <span className="field-label">開始時間</span>
-              <input
-                className="text-input"
-                type="time"
-                value={eventForm.startTime}
-                onChange={(event) => updateEventForm("startTime", event.target.value)}
-              />
-            </label>
 
-            <label className="field-block">
-              <span className="field-label">終了時間</span>
-              <input
-                className="text-input"
-                type="time"
-                value={eventForm.endTime}
-                onChange={(event) => updateEventForm("endTime", event.target.value)}
-              />
-            </label>
-          </div>
-
-          <div className="field-block">
-            <span className="field-label">今回、見ておきたいこと（任意）</span>
-            <div className="choice-chips oc-choice-chips">
-              {OC_LOOK_FOR_OPTIONS.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  className={`choice-chip oc-choice-chip ${eventForm.lookFor.includes(option.id) ? "active" : ""}`}
-                  aria-pressed={eventForm.lookFor.includes(option.id)}
-                  onClick={() =>
-                    updateEventForm("lookFor", toggleIdList(eventForm.lookFor, option.id))
-                  }
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-            {eventForm.lookFor.includes("other") ? (
-              <label className="field-block top-gap">
-                <span className="field-label">その他</span>
-                <input
-                  className="text-input"
-                  type="text"
-                  value={eventForm.lookForOther}
-                  onChange={(event) => updateEventForm("lookForOther", event.target.value)}
-                />
-              </label>
-            ) : null}
-          </div>
-
-          <label className="field-block">
-            <span className="field-label">同伴者メモ（任意）</span>
-            <input
-              className="text-input"
-              type="text"
-              value={eventForm.companionMemo}
-              onChange={(event) => updateEventForm("companionMemo", event.target.value)}
-            />
-          </label>
-
-          <label className="field-block">
-            <span className="field-label">集合場所（任意）</span>
-            <input
-              className="text-input"
-              type="text"
-              value={eventForm.meetingPlace}
-              onChange={(event) => updateEventForm("meetingPlace", event.target.value)}
-            />
-          </label>
-
-          <label className="field-block">
-            <span className="field-label">アクセス・行き方メモ（任意）</span>
-            <textarea
-              className="text-area"
-              rows={3}
-              value={eventForm.accessMemo}
-              onChange={(event) => updateEventForm("accessMemo", event.target.value)}
-            />
-          </label>
-            </>
-          )}
-
-          <label className="field-block">
-            <span className="field-label">当日のメモ（任意）</span>
-            <textarea
-              className="text-area"
-              rows={3}
-              value={eventForm.dayMemo}
-              onChange={(event) => updateEventForm("dayMemo", event.target.value)}
-            />
-          </label>
-
-          <div className="editor-card">
-            <div className="row-between gap-sm align-start">
-              <div>
-                <p className="item-title small">当日リンク</p>
-                <p className="muted-text">表示名 + URL を複数登録できます。</p>
-              </div>
-              <button type="button" className="card-action subtle" onClick={addLink}>
-                <UiIcon name="plus" className="action-icon" />
-                リンク追加
-              </button>
-            </div>
-
-            <div className="list-stack top-gap">
-              {eventForm.links.length === 0 ? (
-                <div className="empty-state">
-                  <p className="item-title small">まだリンクはありません</p>
-                  <p className="muted-text">参加証や予約ページを追加できます。</p>
-                </div>
-              ) : (
-                eventForm.links.map((link) => (
-                  <article key={link.id} className="note-card">
-                    <div className="field-grid">
-                      <label className="field-block">
-                        <span className="field-label">表示名</span>
-                        <input
-                          className="text-input"
-                          type="text"
-                          value={link.label}
-                          onChange={(event) => updateLink(link.id, "label", event.target.value)}
-                          placeholder="例: 参加証"
-                        />
-                      </label>
-
-                      <label className="field-block">
-                        <span className="field-label">URL</span>
-                        <input
-                          className="text-input"
-                          type="url"
-                          value={link.url}
-                          onChange={(event) => updateLink(link.id, "url", event.target.value)}
-                          placeholder="https://..."
-                        />
-                      </label>
-                    </div>
-                    <div className="list-actions top-gap">
-                      <button type="button" className="card-action danger" onClick={() => removeLink(link.id)}>
-                        <UiIcon name="delete" className="action-icon" />
-                        削除
-                      </button>
-                    </div>
-                  </article>
-                ))
-              )}
-            </div>
-          </div>
-
-          <div className="editor-card">
-            <div className="row-between gap-sm align-start">
-              <div>
-                <p className="item-title small">資料・添付ファイル</p>
-                <p className="muted-text">PDF / JPG / PNG / WebP、1ファイル20MBまで。</p>
-              </div>
-              <button
-                type="button"
-                className="card-action subtle"
-                onClick={() => attachmentInputRef.current?.click()}
-                disabled={!attachmentsAvailable}
-              >
-                <UiIcon name="plus" className="action-icon" />
-                ファイル追加
-              </button>
-            </div>
-
-            <input
-              ref={attachmentInputRef}
-              type="file"
-              accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
-              multiple
-              hidden
-              onChange={(event) => {
-                void handleAttachmentFiles(event.target.files);
-                event.target.value = "";
-              }}
-            />
-
-            {!attachmentsAvailable ? (
-              <div className="empty-state top-gap">
-                <p className="item-title small">添付ファイル機能は利用できません</p>
-                <p className="muted-text">この端末では、添付ファイルを保存できません。</p>
-              </div>
-            ) : null}
-
-            {attachmentWarning ? (
-              <div className="empty-state top-gap">
-                <p className="item-title small">追加できなかったファイルがあります</p>
-                <p className="muted-text preserve-lines">{attachmentWarning}</p>
-              </div>
-            ) : null}
-
-            <div className="list-stack top-gap">
-              {eventForm.attachments.map((attachment) => (
-                <article key={attachment.id} className="list-card compact-card">
-                  <div className="row-between gap-sm align-start">
-                    <div>
-                      <p className="item-title small">{attachment.name}</p>
-                      <p className="item-subtitle">
-                        {attachment.mimeType} / {(attachment.size / (1024 * 1024)).toFixed(1)}MB
-                      </p>
-                    </div>
-                    <div className="list-actions">
-                      <button
-                        type="button"
-                        className="card-action subtle"
-                        onClick={() => void openAttachment(attachment)}
-                      >
-                        {getAttachmentKind(attachment) === "image" ? "画像を確認" : "開く"}
-                      </button>
-                      <button
-                        type="button"
-                        className="card-action danger"
-                        onClick={() => removeExistingAttachment(attachment.id)}
-                      >
-                        削除
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))}
-
-              {pendingAttachments.map((attachment) => (
-                <article key={attachment.id} className="list-card compact-card">
-                  <div className="row-between gap-sm align-start">
-                    <div>
-                      <p className="item-title small">{attachment.file.name}</p>
-                      <p className="item-subtitle">
-                        保存待ち / {(attachment.file.size / (1024 * 1024)).toFixed(1)}MB
-                      </p>
-                    </div>
+              <div className="field-block">
+                <span className="field-label">今回、見ておきたいこと（任意）</span>
+                <div className="choice-chips oc-choice-chips">
+                  {OC_LOOK_FOR_OPTIONS.map((option) => (
                     <button
+                      key={option.id}
                       type="button"
-                      className="card-action danger"
-                      onClick={() => removePendingAttachment(attachment.id)}
+                      className={`choice-chip oc-choice-chip ${eventForm.lookFor.includes(option.id) ? "active" : ""}`}
+                      aria-pressed={eventForm.lookFor.includes(option.id)}
+                      onClick={() =>
+                        updateEventForm("lookFor", toggleIdList(eventForm.lookFor, option.id))
+                      }
                     >
-                      削除
+                      {option.label}
                     </button>
-                  </div>
-                </article>
-              ))}
+                  ))}
+                </div>
+                {eventForm.lookFor.includes("other") ? (
+                  <label className="field-block top-gap">
+                    <span className="field-label">その他</span>
+                    <input
+                      className="text-input"
+                      type="text"
+                      value={eventForm.lookForOther}
+                      onChange={(event) => updateEventForm("lookForOther", event.target.value)}
+                    />
+                  </label>
+                ) : null}
+              </div>
+
+              <label className="field-block">
+                <span className="field-label">同伴者メモ（任意）</span>
+                <input
+                  className="text-input"
+                  type="text"
+                  value={eventForm.companionMemo}
+                  onChange={(event) => updateEventForm("companionMemo", event.target.value)}
+                />
+              </label>
+
+              <label className="field-block">
+                <span className="field-label">集合場所（任意）</span>
+                <input
+                  className="text-input"
+                  type="text"
+                  value={eventForm.meetingPlace}
+                  onChange={(event) => updateEventForm("meetingPlace", event.target.value)}
+                />
+              </label>
+
+              <label className="field-block">
+                <span className="field-label">アクセス・行き方メモ（任意）</span>
+                <textarea
+                  className="text-area"
+                  rows={3}
+                  value={eventForm.accessMemo}
+                  onChange={(event) => updateEventForm("accessMemo", event.target.value)}
+                />
+              </label>
+
+              <label className="field-block">
+                <span className="field-label">当日のメモ（任意）</span>
+                <textarea
+                  className="text-area"
+                  rows={3}
+                  value={eventForm.dayMemo}
+                  onChange={(event) => updateEventForm("dayMemo", event.target.value)}
+                />
+              </label>
             </div>
-          </div>
+          </details>
+
+          <details className={`oc-detail-fold ${styles.fold}`}>
+            <summary className="oc-detail-fold-summary">
+              <UiIcon name="link" aria-hidden="true" />
+              当日リンク・資料（任意）
+              <UiIcon name="chevron-right" aria-hidden="true" />
+            </summary>
+            <div className="form-stack top-gap">
+              <div className="editor-card">
+                <div className="row-between gap-sm align-start">
+                  <div>
+                    <p className="item-title small">当日リンク</p>
+                    <p className="muted-text">表示名 + URL を複数登録できます。</p>
+                  </div>
+                  <button type="button" className="card-action subtle" onClick={addLink}>
+                    <UiIcon name="plus" className="action-icon" />
+                    リンク追加
+                  </button>
+                </div>
+
+                <div className="list-stack top-gap">
+                  {eventForm.links.length === 0 ? (
+                    <div className="empty-state">
+                      <p className="item-title small">まだリンクはありません</p>
+                      <p className="muted-text">参加証や予約ページを追加できます。</p>
+                    </div>
+                  ) : (
+                    eventForm.links.map((link) => (
+                      <article key={link.id} className="note-card">
+                        <div className="field-grid">
+                          <label className="field-block">
+                            <span className="field-label">表示名</span>
+                            <input
+                              className="text-input"
+                              type="text"
+                              value={link.label}
+                              onChange={(event) => updateLink(link.id, "label", event.target.value)}
+                              placeholder="例: 参加証"
+                            />
+                          </label>
+
+                          <label className="field-block">
+                            <span className="field-label">URL</span>
+                            <input
+                              className="text-input"
+                              type="url"
+                              value={link.url}
+                              onChange={(event) => updateLink(link.id, "url", event.target.value)}
+                              placeholder="https://..."
+                            />
+                          </label>
+                        </div>
+                        <div className="list-actions top-gap">
+                          <button type="button" className="card-action danger" onClick={() => removeLink(link.id)}>
+                            <UiIcon name="delete" className="action-icon" />
+                            削除
+                          </button>
+                        </div>
+                      </article>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="editor-card">
+                <div className="row-between gap-sm align-start">
+                  <div>
+                    <p className="item-title small">資料・添付ファイル</p>
+                    <p className="muted-text">PDF / JPG / PNG / WebP、1ファイル20MBまで。</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="card-action subtle"
+                    onClick={() => attachmentInputRef.current?.click()}
+                    disabled={!attachmentsAvailable}
+                  >
+                    <UiIcon name="plus" className="action-icon" />
+                    ファイル追加
+                  </button>
+                </div>
+
+                <input
+                  ref={attachmentInputRef}
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                  multiple
+                  hidden
+                  onChange={(event) => {
+                    void handleAttachmentFiles(event.target.files);
+                    event.target.value = "";
+                  }}
+                />
+
+                {!attachmentsAvailable ? (
+                  <div className="empty-state top-gap">
+                    <p className="item-title small">添付ファイル機能は利用できません</p>
+                    <p className="muted-text">この端末では、添付ファイルを保存できません。</p>
+                  </div>
+                ) : null}
+
+                {attachmentWarning ? (
+                  <div className="empty-state top-gap">
+                    <p className="item-title small">追加できなかったファイルがあります</p>
+                    <p className="muted-text preserve-lines">{attachmentWarning}</p>
+                  </div>
+                ) : null}
+
+                <div className="list-stack top-gap">
+                  {eventForm.attachments.map((attachment) => (
+                    <article key={attachment.id} className="list-card compact-card">
+                      <div className="row-between gap-sm align-start">
+                        <div>
+                          <p className="item-title small">{attachment.name}</p>
+                          <p className="item-subtitle">
+                            {attachment.mimeType} / {(attachment.size / (1024 * 1024)).toFixed(1)}MB
+                          </p>
+                        </div>
+                        <div className="list-actions">
+                          <button
+                            type="button"
+                            className="card-action subtle"
+                            onClick={() => void openAttachment(attachment)}
+                          >
+                            {getAttachmentKind(attachment) === "image" ? "画像を確認" : "開く"}
+                          </button>
+                          <button
+                            type="button"
+                            className="card-action danger"
+                            onClick={() => removeExistingAttachment(attachment.id)}
+                          >
+                            削除
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
+
+                  {pendingAttachments.map((attachment) => (
+                    <article key={attachment.id} className="list-card compact-card">
+                      <div className="row-between gap-sm align-start">
+                        <div>
+                          <p className="item-title small">{attachment.file.name}</p>
+                          <p className="item-subtitle">
+                            保存待ち / {(attachment.file.size / (1024 * 1024)).toFixed(1)}MB
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          className="card-action danger"
+                          onClick={() => removePendingAttachment(attachment.id)}
+                        >
+                          削除
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </details>
 
           <div className="action-row">
             <button type="button" className="action-button primary" disabled={isValidatingAttachments} onClick={() => void handleSaveEvent()}>
@@ -1647,7 +1555,7 @@ export function OpenCampusClient() {
             削除
           </button>
           {event.status === "参加済み" ? (
-            <button type="button" className="card-action subtle" onClick={() => openEvaluationChooser(event.id)}>
+            <button type="button" className="card-action subtle" onClick={() => openEvaluationChooser(event.id, { scrollToEvaluation: true })}>
               評価を追加
             </button>
           ) : null}
@@ -1851,10 +1759,61 @@ export function OpenCampusClient() {
                     {detailEvaluations.length > 0 ? `${detailEvaluations.length}人分の評価があります。` : "まだ評価はありません。"}
                   </p>
                 </div>
-                <button type="button" className="card-action subtle" onClick={() => openEvaluationChooser(event.id)}>
-                  評価を追加
-                </button>
+                {evaluationChooserEventId !== event.id ? (
+                  <button type="button" className="card-action subtle" onClick={() => openEvaluationChooser(event.id, { scrollToEvaluation: true })}>
+                    評価を追加
+                  </button>
+                ) : null}
               </div>
+
+              {evaluationChooserEventId === event.id ? (
+                <div className="list-card compact-card top-gap">
+                  <p className="item-title small">30秒で評価する</p>
+                  <p className="muted-text">評価する人を選んでください。</p>
+                  <div className="choice-chips oc-choice-chips top-gap">
+                    {campusEvaluators.map((evaluator) => {
+                      const existingEntry = findEvaluationEntry(event.id, evaluator.id);
+
+                      return (
+                        <button
+                          key={evaluator.id}
+                          type="button"
+                          className="choice-chip oc-choice-chip"
+                          onClick={() => openEvaluationEditor(event, evaluator.id)}
+                        >
+                          {evaluator.name}
+                          {existingEntry ? "（編集）" : ""}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <label className="field-block top-gap">
+                    <span className="field-label">新しく評価する人の名前</span>
+                    <input
+                      className="text-input"
+                      type="text"
+                      value={newEvaluatorName}
+                      onChange={(eventDom) => setNewEvaluatorName(eventDom.target.value)}
+                      placeholder="例: お母さん"
+                    />
+                  </label>
+                  <div className="action-row">
+                    <button type="button" className="action-button primary" onClick={() => handleAddCampusEvaluator(event)}>
+                      ＋ 評価する人を追加
+                    </button>
+                    <button
+                      type="button"
+                      className="action-button"
+                      onClick={() => {
+                        setEvaluationChooserEventId(null);
+                        setNewEvaluatorName("");
+                      }}
+                    >
+                      閉じる
+                    </button>
+                  </div>
+                </div>
+              ) : null}
 
               {detailEvaluations.length > 0 ? (
                 <div className="list-stack top-gap">
@@ -1980,53 +1939,6 @@ export function OpenCampusClient() {
                 <p className="muted-text top-gap">まだ評価はありません。</p>
               )}
 
-              {evaluationChooserEventId === event.id ? (
-                <div className="list-card compact-card top-gap">
-                  <p className="item-title small">だれの評価？</p>
-                  <div className="choice-chips oc-choice-chips top-gap">
-                    {campusEvaluators.map((evaluator) => {
-                      const existingEntry = findEvaluationEntry(event.id, evaluator.id);
-
-                      return (
-                        <button
-                          key={evaluator.id}
-                          type="button"
-                          className="choice-chip oc-choice-chip"
-                          onClick={() => openEvaluationEditor(event, evaluator.id)}
-                        >
-                          {evaluator.name}
-                          {existingEntry ? "（編集）" : ""}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <label className="field-block top-gap">
-                    <span className="field-label">新しく評価する人の名前</span>
-                    <input
-                      className="text-input"
-                      type="text"
-                      value={newEvaluatorName}
-                      onChange={(eventDom) => setNewEvaluatorName(eventDom.target.value)}
-                      placeholder="例: お母さん"
-                    />
-                  </label>
-                  <div className="action-row">
-                    <button type="button" className="action-button primary" onClick={() => handleAddCampusEvaluator(event)}>
-                      ＋ 評価する人を追加
-                    </button>
-                    <button
-                      type="button"
-                      className="action-button"
-                      onClick={() => {
-                        setEvaluationChooserEventId(null);
-                        setNewEvaluatorName("");
-                      }}
-                    >
-                      閉じる
-                    </button>
-                  </div>
-                </div>
-              ) : null}
             </section>
           ) : null}
         </div>
@@ -2520,6 +2432,16 @@ export function OpenCampusClient() {
       return;
     }
 
+    const existing = editingEventId ? events.find((event) => event.id === editingEventId) : undefined;
+    const schoolChanged = existing && (
+      existing.university !== eventForm.university.trim() ||
+      existing.facultyDepartment !== eventForm.facultyDepartment.trim()
+    );
+    if (schoolChanged && (existing.visitQuestions?.length || existing.dayMemo || eventForm.dayMemo.trim())) {
+      const confirmed = window.confirm("学校名や学部・学科を変更すると、見学当日の質問・回答やメモも変更後の学校に引き継がれます。保存しますか？");
+      if (!confirmed) return;
+    }
+
     const eventName = eventForm.eventName.trim() || "オープンキャンパス";
 
     const invalidLink = eventForm.links.find((link) => {
@@ -2563,8 +2485,8 @@ export function OpenCampusClient() {
         dayMemo: eventForm.dayMemo.trim(),
         links: filteredLinks,
         attachments: [...eventForm.attachments, ...newAttachmentMetas],
-        createdAt:
-          events.find((event) => event.id === eventForm.id)?.createdAt ?? todayString(),
+        ...(existing?.visitQuestions?.length ? { visitQuestions: existing.visitQuestions } : {}),
+        createdAt: existing?.createdAt ?? todayString(),
         updatedAt: todayString(),
         lookFor: eventForm.lookFor,
         lookForOther: eventForm.lookForOther.trim(),
@@ -2679,7 +2601,9 @@ export function OpenCampusClient() {
 
   async function handleDeleteEvent(event: OpenCampusEvent) {
     const warning = event.attachments.length ? "\n添付ファイル本体は削除すると元に戻せません。必要なファイルを別に保存してください。" : "";
-    const confirmed = window.confirm(`「${event.university} ${event.eventName}」を削除しますか？${warning}`);
+    const confirmed = window.confirm(
+      `「${event.university} ${event.eventName}」を削除しますか？\n見学当日の質問・回答、メモ、評価も削除されます。${warning}`,
+    );
 
     if (!confirmed) {
       return;
@@ -2824,8 +2748,12 @@ export function OpenCampusClient() {
     }
   }
 
+  const dayEvent = events.find((event) => event.id === dayId);
+  if (dayEvent) return <VisitDay event={dayEvent} onClose={closeVisitDay} />;
+
   return (
     <div className="oc-page">
+      {notice ? <p className="muted-text" role="status">{notice}</p> : null}
       <input
         ref={directAttachmentInputRef}
         type="file"
@@ -2845,25 +2773,23 @@ export function OpenCampusClient() {
               {plannedEvents.length > 0 ? `${plannedEvents.length}件` : "検討中・予約済み"}
             </p>
           </div>
-          <button
-            type="button"
-            className="list-add-button"
-            onClick={openCreateEvent}
-            aria-label="オープンキャンパスを追加"
-          >
-            <UiIcon name="plus" className="list-add-icon" />
-          </button>
+          {!isCreatingEvent && !editingEventId && !editingEvaluationTarget ? (
+            <button className={styles.add} type="button" onClick={() => { setNotice(""); openCreateEvent(); }}>
+              <UiIcon name="plus" aria-hidden="true" />
+              予定を追加
+            </button>
+          ) : null}
         </div>
 
         {isCreatingEvent
-          ? renderEventEditor("オープンキャンパスを追加", "高校の学校見学も、大学のオープンキャンパス（OC）も記録できます")
+          ? renderEventEditor("学校見学・OCを追加", "日程が未定でも学校名だけで保存できます。")
           : null}
 
         <div className="oc-list">
           {plannedEvents.length === 0 ? (
-            <div className="empty-state">
+            !isCreatingEvent && <div className="empty-state">
               <p className="item-title small">これからの見学予定はありません</p>
-              <p className="muted-text">右上の＋から追加できます。</p>
+              <p className="muted-text">「予定を追加」から、検討中の見学も残せます。</p>
             </div>
           ) : (
             plannedEvents.map((event) => (

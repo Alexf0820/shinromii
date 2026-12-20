@@ -31,8 +31,8 @@ export default function GuidePage() {
           },
           {
             icon: "ai-fill",
-            title: "AIへの相談内容を記録",
-            text: "AIに相談した内容をメモして、あとから見返せるようにします。",
+            title: "相談メモを残す",
+            text: "学校の詳細から、家族・先生・AIなどに相談して分かったことを記録できます。",
           },
           {
             icon: "download",
@@ -45,6 +45,8 @@ export default function GuidePage() {
         <h2>2校の見学で何を聞く？</h2>
         <p>たとえば、青葉大学は電車で35分、港大学はバスで50分（架空の例）。本人は「朝の実習は何時から？」、保護者は「実習後にも帰りのバスがある？」と書いておくと、通える時間かどうかを一緒に確認できます。</p>
         <p>候補の詳細で「もう1校と比べる」を押すと、同じ学校種の2校を選べます。本人と保護者のメモは一緒に保存・印刷できます。</p>
+        <p>「見学で聞くこと」に質問を1行ずつ書いて保存し、学校ごとに見学予定を追加します。ホームで「当日モードを開く」を押し、聞けた質問にチェックを入れて答えを保存しましょう。比較メモの下で2校の回答を見返せます。</p>
+        <p>同じ学校に複数の候補があるときは、見学予定で学部・学科まで選びます。学校名だけでは回答の表示先を決められません。</p>
         <a className="action-button" href="/universities">2校を比べる</a>
       </section>
       <section id="home-screen" className="home-screen-guide" aria-labelledby="home-screen-title">

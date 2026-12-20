@@ -2,9 +2,10 @@
 
 import { localDate } from "@/lib/local-date";
 import { useState } from "react";
+import { VisitCreateFields } from "@/components/open-campus/VisitCreateFields";
 import { CampusEvaluationForm } from "@/components/open-campus/CampusEvaluationForm";
 import { SectionHeader } from "@/components/SectionHeader";
-import type { CampusEvaluation, CampusEvaluationEntry, CampusEvaluator, OpenCampusEvent } from "@/data/mockData";
+import type { CampusEvaluation, CampusEvaluationEntry, CampusEvaluator, OpenCampusEvent, UniversityCandidate } from "@/data/mockData";
 import {
   applyCreateIntent,
   buildOpenCampusEventFromForm,
@@ -22,6 +23,7 @@ import { createShinromiiId } from "@/lib/shinromii-id";
 
 type OpenCampusCreatePanelProps = {
   events: OpenCampusEvent[];
+  candidates?: UniversityCandidate[];
   campusEvaluators: CampusEvaluator[];
   evaluations: Record<string, CampusEvaluationEntry[]>;
   onEventsChange: (next: OpenCampusEvent[]) => void;
@@ -30,20 +32,19 @@ type OpenCampusCreatePanelProps = {
 
 export function OpenCampusCreatePanel({
   events,
+  candidates = [],
   campusEvaluators,
   evaluations,
   onEventsChange,
   onEvaluationsChange,
 }: OpenCampusCreatePanelProps) {
   const [showForm, setShowForm] = useState(false);
-  const [createIntent, setCreateIntent] = useState<OpenCampusCreateIntent>("upcoming");
   const [eventForm, setEventForm] = useState(createEmptyEventForm);
   const [pendingEvalId, setPendingEvalId] = useState<string | null>(null);
   const [evalOpen, setEvalOpen] = useState(false);
   const [evaluationForm, setEvaluationForm] = useState<CampusEvaluation>(createEmptyEvaluation);
 
   function openForm(intent: OpenCampusCreateIntent) {
-    setCreateIntent(intent);
     setEventForm(applyCreateIntent(createEmptyEventForm(), intent));
     setShowForm(true);
     setPendingEvalId(null);
@@ -108,7 +109,7 @@ export function OpenCampusCreatePanel({
     setEvaluationForm(createEmptyEvaluation());
   }
 
-  const isDoneCreate = createIntent === "done";
+  const isDoneCreate = eventForm.status === "参加済み";
 
   return (
     <div className="setup-oc-panel">
@@ -144,33 +145,7 @@ export function OpenCampusCreatePanel({
             description="高校の学校見学も、大学のオープンキャンパス（OC）も記録できます"
           />
           <div className="form-stack">
-            <div className="field-block">
-              <span className="field-label">参加状況</span>
-              <div className="oc-intent-toggle">
-                <button
-                  type="button"
-                  className={`choice-chip oc-choice-chip ${createIntent === "upcoming" ? "active" : ""}`}
-                  aria-pressed={createIntent === "upcoming"}
-                  onClick={() => {
-                    setCreateIntent("upcoming");
-                    setEventForm((current) => applyCreateIntent(current, "upcoming"));
-                  }}
-                >
-                  これから参加
-                </button>
-                <button
-                  type="button"
-                  className={`choice-chip oc-choice-chip ${createIntent === "done" ? "active" : ""}`}
-                  aria-pressed={createIntent === "done"}
-                  onClick={() => {
-                    setCreateIntent("done");
-                    setEventForm((current) => applyCreateIntent(current, "done"));
-                  }}
-                >
-                  参加済み
-                </button>
-              </div>
-            </div>
+            <VisitCreateFields candidates={candidates} form={eventForm} onChange={setEventForm} />
 
             <div className="field-grid">
               <label className="field-block">
@@ -205,7 +180,7 @@ export function OpenCampusCreatePanel({
                 />
               </label>
               <label className="field-block">
-                <span className="field-label">{isDoneCreate ? "参加日" : "開催日"}</span>
+                <span className="field-label">{isDoneCreate ? "参加日" : "開催日"}（任意）</span>
                 <input
                   className="text-input"
                   type="date"

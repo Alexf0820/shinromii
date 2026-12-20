@@ -1,5 +1,7 @@
 "use client";
-import { ReopenWelcome } from "@/components/WelcomeGuide";
+import { HomeNextActions, upcomingVisits } from "./HomeNextActions";
+import styles from "./HomeNextActions.module.css";
+import { openNotebook } from "@/lib/notebook-navigation";
 import { ShareShinromii } from "@/components/ShareShinromii";
 import { BetaFeedback } from "@/components/BetaFeedback";
 import { summarizeReferenceGrades, formatReferenceAverage as formatAverage } from "@/lib/reference-grades";
@@ -26,7 +28,15 @@ import {
 import { getLocalShinromiiStorageRepository } from "@/lib/shinromii-storage-local-repository";
 import type { ShinromiiStorage } from "@/lib/shinromii-storage";
 import { restoreHistory, reviewRows } from "@/lib/notebook-care";
-import { parseBackupStorageData } from "@/lib/shinromii-storage";
+import { parseBackupStorageData, STORAGE_UPDATED_EVENT } from "@/lib/shinromii-storage";
+
+const noteLabel = {
+  ai: "AIへの相談",
+  school: "学校・先生への相談",
+  family: "家族との相談",
+  cram: "塾・予備校への相談",
+  other: "その他の相談",
+};
 
 const HERO_IMAGE = "/images/shinromii-home-hero.png";
 const HERO_IMAGE_WIDTH = 1024;
@@ -86,16 +96,16 @@ const storageRepository = getLocalShinromiiStorageRepository();
 
 export function HomeClient() {
   const [storage, setStorage] = useState<ShinromiiStorage | null>(createFallbackSummary());
-  const [todayLabel, setTodayLabel] = useState<string | null>(null);
+  const [today, setToday] = useState<Date | null>(null);
   const [dataManagementMessage, setDataManagementMessage] = useState<string | null>(null);
   const [autosaveHistory, setAutosaveHistory] = useState<AutosaveHistoryEntry[]>([]);
 
   useEffect(() => {
     let cancelled = false;
 
-    const loadSummary = async () => {
+    const loadSummary = async (readonly = false) => {
       const [stored, history] = await Promise.all([
-        storageRepository.loadStorage(),
+        storageRepository.loadStorage(readonly ? { mode: "readonly" } : undefined),
         storageRepository.loadAutosaveHistory(),
       ]);
 
@@ -105,13 +115,20 @@ export function HomeClient() {
 
       setStorage(stored);
       setAutosaveHistory(history);
-      setTodayLabel(formatTodayLabel(new Date()));
+      setToday(new Date());
     };
 
+    const refresh = () => {
+      if (!document.hidden) void loadSummary(true);
+    };
     void loadSummary();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener(STORAGE_UPDATED_EVENT, refresh);
 
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener(STORAGE_UPDATED_EVENT, refresh);
     };
   }, []);
 
@@ -126,15 +143,15 @@ export function HomeClient() {
     return [...storage.qualifications].sort((a, b) => b.examDate.localeCompare(a.examDate))[0];
   }, [storage]);
 
-  const upcomingCampusCount = useMemo(() => {
-    if (!storage) {
-      return null;
-    }
+  const day = today ? localDate(today) : "";
+  const visits = useMemo(() => storage ? upcomingVisits(storage.openCampusEvents, day) : [], [storage, day]);
 
-    return storage.openCampusEvents.filter(
-      (item) => (item.status === "検討中" || item.status === "予約済み") && (!item.eventDate || item.eventDate >= localDate()),
-    ).length;
-  }, [storage]);
+  useEffect(() => {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    const timer = window.setTimeout(() => setToday(new Date()), midnight.getTime() - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [day]);
 
   const recentNotes = useMemo(() => {
     if (!storage) {
@@ -177,8 +194,8 @@ export function HomeClient() {
     {
       href: "/open-campus",
       label: "見学予定",
-      value: upcomingCampusCount === null ? "-" : `${upcomingCampusCount}`,
-      unit: upcomingCampusCount === null ? "" : "件",
+      value: storage ? `${visits.length}` : "-",
+      unit: storage ? "件" : "",
       note: "今後の予定",
     },
   ];
@@ -269,17 +286,14 @@ export function HomeClient() {
         </div>
       </section>
 
-      <section className="home-welcome-card" aria-label="はじめての方へ">
-        <ReopenWelcome label="📘 はじめての方へ" />
-        <p>SHINROMiiって何？ まずここから</p>
-      </section>
+      {storage && today && <HomeNextActions storage={storage} next={visits[0]} today={day} />}
 
       {storage && !isDemoMode() && reviewRows(storage).length > 0 &&
         <Link prefetch={false} className="info-strip" href="/settings/backup#review">以前の見本かもしれない記録があります。内容を確認する</Link>}
       <section className="home-now-card">
         <div className="home-now-head">
           <h2>現在のわたし</h2>
-          {todayLabel ? <span className="home-now-date">（{todayLabel} 現在）</span> : null}
+          {today ? <span className="home-now-date">（{formatTodayLabel(today)} 現在）</span> : null}
         </div>
         <div className="home-now-grid">
           {summaryItems.map((item) => item.label === "参考評定平均" ? (
@@ -324,36 +338,36 @@ export function HomeClient() {
         ))}
       </section>
 
-      <section className="home-section">
-        <h2 className="home-section-title">最近のメモ</h2>
-        <div className="home-memo-card">
-          {recentNotes.length === 0 ? (
-            <div className="home-memo-empty">
-              <p className="home-memo-title">まだ相談メモはありません</p>
-              <p className="home-memo-summary">相談を追加すると、ここに最近のメモが表示されます。</p>
-            </div>
-          ) : (
-            recentNotes.map((note) => (
-              <article key={note.id} className="home-memo-row">
+      {recentNotes.length > 0 && (
+        <section className="home-section">
+          <h2 className="home-section-title">最近のメモ</h2>
+          <div className="home-memo-card">
+            {recentNotes.map(note => (
+              <button
+                type="button"
+                key={note.id}
+                className={`home-memo-row ${styles.recent}`}
+                onClick={() => openNotebook({ kind: "note-detail", noteId: note.id })}
+              >
                 <span className="home-memo-icon" aria-hidden="true">
                   <UiIcon name="ai" className="home-memo-glyph" />
                 </span>
-                <div className="home-memo-body">
-                  <div className="home-memo-topline">
-                    <p className="home-memo-title">{note.title}</p>
+                <span className="home-memo-body">
+                  <span className="home-memo-topline">
+                    <span className="home-memo-title">{noteLabel[note.sourceKind ?? "ai"]}</span>
                     <span className="home-memo-date">{formatMonthDay(note.consultedAt)}</span>
-                  </div>
-                  <p className="home-memo-summary">{note.summary}</p>
-                </div>
-              </article>
-            ))
-          )}
-          <Link prefetch={false} href="/ai-notes" className="home-memo-more">
-            <span>すべての相談メモをみる</span>
-            <UiIcon name="chevron-right" className="home-memo-more-icon" aria-hidden="true" />
-          </Link>
-        </div>
-      </section>
+                  </span>
+                </span>
+                <UiIcon name="chevron-right" className="home-memo-more-icon" aria-hidden="true" />
+              </button>
+            ))}
+            <Link prefetch={false} href="/ai-notes" className="home-memo-more">
+              <span>すべての相談メモをみる</span>
+              <UiIcon name="chevron-right" className="home-memo-more-icon" aria-hidden="true" />
+            </Link>
+          </div>
+        </section>
+      )}
 
       <section className="home-section home-section-sub">
         <details className="home-fold">

@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { UniversityCandidate } from "@/data/mockData";
+import { candidateForVisit } from "@/lib/school-links";
+import { openNotebook } from "@/lib/notebook-navigation";
+import type { OpenCampusEvent, UniversityCandidate } from "@/data/mockData";
 import { HighSchoolSearchPanel } from "@/components/universities/HighSchoolSearchPanel";
 import { UniversitySearchPanel } from "@/components/universities/UniversitySearchPanel";
 import { UiIcon } from "@/components/UiIcon";
+import { useUnsavedWarning } from "@/lib/use-unsaved-warning";
 import { saveProblem } from "@/lib/notebook-writes";
 import { comparisonFacts, programName } from "@/lib/comparison-facts";
 import { writeComparison } from "@/lib/comparison-notebook";
@@ -68,6 +71,7 @@ export function ComparisonEntry({ candidates, comparisons, onSelect, high }: Pro
 
 type ViewProps = Props & {
   ids: string[];
+  events: OpenCampusEvent[];
   high: boolean;
   onRegister: (candidate: Candidate) => Promise<boolean>;
   onSaved: (pairs: SchoolComparison[]) => void;
@@ -111,6 +115,7 @@ export function SchoolComparisonView(props: ViewProps) {
       </div>
       {complete ? (
         <ComparisonEditor key={JSON.stringify(ids)} schools={[left, right]}
+          events={props.events} candidates={candidates}
           saved={findComparison(comparisons, left.id, right.id)} onSelect={onSelect} onSaved={onSaved} />
       ) : (
         <>
@@ -151,7 +156,7 @@ const roles = { student: "本人", guardian: "保護者" } as const;
 const topics = [
   { key: "commute", label: "通学", hint: "家からの時間、乗り換え、帰りの最終バス" },
   { key: "learning", label: "学びたい内容", hint: "受けたい授業や実習、使ってみたい設備" },
-  { key: "questions", label: "見学で聞くこと", hint: "「実習は週に何回？」「教材費はいくら？」など" },
+  { key: "questions", label: "見学で聞くこと", hint: "1行に1つずつ書いて保存すると、当日モードでチェックできます。" },
 ] as const;
 const sides = ["left", "right"] as const;
 const people = ["student", "guardian"] as const;
@@ -192,13 +197,35 @@ function SchoolFacts({ schools }: { schools: [Candidate, Candidate] }) {
   );
 }
 
-function ComparisonEditor({ schools, saved, onSelect, onSaved }: {
+function VisitResults({ events, person }: { events: OpenCampusEvent[]; person: keyof typeof roles }) {
+  return events.map(event => {
+    const rows = event.visitQuestions?.filter(q => q.role === person);
+    if (!rows?.length) return null;
+    return (
+      <div key={event.id} className="compare-result">
+        <small>{event.eventDate?.replaceAll("-", "/") || "日程未定"}　{event.eventName}</small>
+        {rows.map(q => (
+          <div key={q.question}>
+            <b>{q.checked ? "✓ " : "□ "}{q.question}</b>
+            <p>{q.answer || (q.checked ? "確認済み" : "未記入")}</p>
+          </div>
+        ))}
+      </div>
+    );
+  });
+}
+
+function ComparisonEditor({ schools, saved, onSelect, onSaved, events, candidates }: {
+  events: OpenCampusEvent[];
+  candidates: Candidate[];
   schools: [Candidate, Candidate];
   saved?: SchoolComparison;
   onSelect: Props["onSelect"];
   onSaved: ViewProps["onSaved"];
 }) {
   const [left, right] = schools;
+  const visits = schools.map(school => events.filter(event =>
+    candidateForVisit(event, candidates)?.id === school.id).sort((a, b) => b.eventDate.localeCompare(a.eventDate)));
   const original = orientComparison(saved, left.id, right.id);
   const [draft, setDraft] = useState(original);
   const [role, setRole] = useState<keyof typeof roles>("student");
@@ -216,26 +243,7 @@ function ComparisonEditor({ schools, saved, onSelect, onSaved }: {
     if (openedSaved.current) markComparisonVisit("reopen");
   }, []);
 
-  useEffect(() => {
-    if (!dirty) return;
-    function warn(event: BeforeUnloadEvent) {
-      event.preventDefault();
-      event.returnValue = true;
-    }
-    function checkLink(event: MouseEvent) {
-      if (!(event.target instanceof Element) || event.ctrlKey || event.metaKey) return;
-      if (event.target.closest('a[href]:not([target="_blank"])') && !window.confirm("保存していない変更を破棄して移動しますか？")) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    }
-    window.addEventListener("beforeunload", warn);
-    document.addEventListener("click", checkLink, true);
-    return () => {
-      window.removeEventListener("beforeunload", warn);
-      document.removeEventListener("click", checkLink, true);
-    };
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   function leave(ids: string[] | null) {
     if (writing.current) return;
@@ -244,7 +252,7 @@ function ComparisonEditor({ schools, saved, onSelect, onSaved }: {
 
   async function persist(remove: boolean) {
     if (writing.current || (!remove && !canSave)) return;
-    if (remove && (!saved || !window.confirm("この2校の本人・保護者の比較メモを削除しますか？学校候補は残ります。"))) return;
+    if (remove && (!saved || !window.confirm("この2校の本人・保護者の比較メモを削除しますか？学校候補と見学の記録は残ります。"))) return;
     writing.current = true;
     setBusy(true);
     setMessage("");
@@ -328,6 +336,30 @@ function ComparisonEditor({ schools, saved, onSelect, onSaved }: {
           {saved && <button className="action-button danger" disabled={busy} onClick={() => persist(true)}>比較メモを削除</button>}
         </div>
       </section>
+      <section className="compare-card compare-visits">
+        <h3>見学で聞いたこと ・ {roles[role]}</h3>
+        <p className="compare-help">当日モードで残した回答がここに表示されます。</p>
+        <div className="compare-columns">
+          {schools.map((school, i) => (
+            <div key={school.id}>
+              <strong>{school.university}</strong>
+              <VisitResults events={visits[i]} person={role} />
+              {visits[i].filter(event => event.status !== "不参加").map(event => (
+                <button key={event.id} disabled={dirty || busy} onClick={() =>
+                  openNotebook({ kind: "visit-day", eventId: event.id })}>
+                  <small>{event.eventDate?.replaceAll("-", "/") || "日程未定"}　{event.status}</small>
+                  当日モードへ
+                </button>
+              ))}
+              {!visits[i].some(event => event.status === "検討中" || event.status === "予約済み") && (
+                <button disabled={dirty || busy} onClick={() =>
+                  openNotebook({ kind: "visit-new", candidateId: school.id })}>見学予定を追加</button>
+              )}
+            </div>
+          ))}
+        </div>
+        {dirty && <p className="compare-help">見学の画面に移る前に、メモを保存してください。</p>}
+      </section>
       <div className="compare-print">
         {people.map(person => (
           <section key={person}>
@@ -342,6 +374,16 @@ function ComparisonEditor({ schools, saved, onSelect, onSaved }: {
                 </div>
               </div>
             ))}
+            {visits.some(list => list.some(e => e.visitQuestions?.some(q => q.role === person))) && (
+              <div className="compare-print-row">
+                <strong>見学で聞いたこと</strong>
+                <div className="compare-columns">
+                  {schools.map((school, i) => (
+                    <div key={school.id}><b>{school.university}</b><VisitResults events={visits[i]} person={person} /></div>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
         ))}
       </div>

@@ -1,6 +1,8 @@
 "use client";
 
 import { mergeRows, NotebookConflict, saveProblem, writeNotebook } from "@/lib/notebook-writes";
+import { openNotebook, useNotebookIntent } from "@/lib/notebook-navigation";
+import { schoolLabel } from "@/lib/school-links";
 import { localDate } from "@/lib/local-date";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -8,7 +10,7 @@ import { CardActionBar } from "@/components/CardActionBar";
 import { SectionHeader } from "@/components/SectionHeader";
 import { ScoreSelector } from "@/components/ScoreSelector";
 import { UiIcon } from "@/components/UiIcon";
-import type { AiNote, AiProvider, ConsultationSourceKind } from "@/data/mockData";
+import type { AiNote, AiProvider, ConsultationSourceKind, UniversityCandidate } from "@/data/mockData";
 import { createShinromiiId } from "@/lib/shinromii-id";
 import {
   loadAiNotesSortOrder,
@@ -17,6 +19,7 @@ import {
   saveAiNotesSortOrder,
 } from "@/lib/shinromii-storage";
 import type { AiNotesSortOrder } from "@/lib/shinromii-storage";
+import styles from "./notes.module.css";
 
 const providerOptions: AiProvider[] = [
   "ChatGPT",
@@ -132,6 +135,9 @@ function formatNoteSource(note: AiNote) {
 }
 
 export function AiNotesClient() {
+  const intent = useNotebookIntent("notes");
+  const handledIntent = useRef<typeof intent>(null);
+  const [candidates, setCandidates] = useState<UniversityCandidate[] | null>(null);
   const [notes, setNotes] = useState<AiNote[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -140,16 +146,30 @@ export function AiNotesClient() {
   const [sortOrder, setSortOrder] = useState<AiNotesSortOrder>("newest");
   const [searchQuery, setSearchQuery] = useState("");
   const [pendingScrollId, setPendingScrollId] = useState<string | null>(null);
-  const [pendingEditScrollId, setPendingEditScrollId] = useState<string | null>(null);
   const detailRefs = useRef<Record<string, HTMLElement | null>>({});
-  const editRefs = useRef<Record<string, HTMLElement | null>>({});
+  const editorRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    const stored = loadShinromiiStorage().aiNotes;
-    setNotes(stored);
-    setSelectedId(null);
+    const storage = loadShinromiiStorage();
+    const highSchool = storage.profile.progressionStage === "high-school";
+    setCandidates(storage.universityCandidates.filter(c => (c.schoolKind === "high-school") === highSchool));
+    setNotes(storage.aiNotes);
     setSortOrder(loadAiNotesSortOrder());
   }, []);
+
+  const schoolOptions = useMemo(() => [...new Set(candidates?.map(schoolLabel).filter(Boolean))], [candidates]);
+
+  useEffect(() => {
+    if (!intent || !candidates || handledIntent.current === intent) return;
+    handledIntent.current = intent;
+    if (intent.kind === "note-new") {
+      const school = candidates.find(c => c.id === intent.candidateId);
+      if (school) openCreate(schoolLabel(school));
+    } else if (intent.kind === "note-detail" && notes.some(n => n.id === intent.noteId)) {
+      setSelectedId(intent.noteId);
+      setPendingScrollId(intent.noteId);
+    }
+  }, [intent, candidates, notes]);
 
   const sortedNotes = useMemo(() => {
     const next = [...notes];
@@ -196,15 +216,14 @@ export function AiNotesClient() {
 
   const formTitle = isCreating ? "相談メモを追加" : "相談メモを編集";
 
-  function openCreate() {
+  function openCreate(relatedSchool = "") {
     setSaveError("");
     setConflict(false);
     setIsCreating(true);
     setEditingId(null);
     setSelectedId(null);
     setPendingScrollId(null);
-    setPendingEditScrollId(null);
-    setForm(createEmptyForm());
+    setForm({ ...createEmptyForm(), relatedSchool });
   }
 
   function openEdit(note: AiNote) {
@@ -212,8 +231,8 @@ export function AiNotesClient() {
     setConflict(false);
     setIsCreating(false);
     setEditingId(note.id);
-    setSelectedId(null);
-    setPendingEditScrollId(note.id);
+    setSelectedId(note.id);
+    setPendingScrollId(null);
     setForm(formFromNote(note));
   }
 
@@ -222,7 +241,7 @@ export function AiNotesClient() {
     setConflict(false);
     setIsCreating(false);
     setEditingId(null);
-    setPendingEditScrollId(null);
+    setPendingScrollId(selectedId);
     setForm(createEmptyForm());
   }
 
@@ -262,8 +281,8 @@ export function AiNotesClient() {
   }
 
   async function handleSave(asCopy = false) {
-    if (!form.title.trim() || !form.answerBody.trim() || !form.summary.trim()) {
-      window.alert("タイトル、相談して分かったこと、要約メモは入力してください。");
+    if (!form.title.trim() || !form.answerBody.trim()) {
+      window.alert("タイトルと相談して分かったことを入力してください。");
       return;
     }
 
@@ -301,8 +320,10 @@ export function AiNotesClient() {
       : [nextNote, ...notes];
 
     if (!await persistNotes(nextNotes)) return;
-    setSelectedId(nextNote.id);
     closeEditor();
+    setSearchQuery("");
+    setSelectedId(nextNote.id);
+    setPendingScrollId(nextNote.id);
   }
 
   async function handleDelete(note: AiNote) {
@@ -319,10 +340,6 @@ export function AiNotesClient() {
       setSelectedId(null);
       setPendingScrollId(null);
     }
-
-    if (editingId === note.id) {
-      closeEditor();
-    }
   }
 
   function handleSortChange(nextSortOrder: AiNotesSortOrder) {
@@ -331,10 +348,6 @@ export function AiNotesClient() {
   }
 
   function toggleDetail(id: string) {
-    if (editingId) {
-      closeEditor();
-    }
-
     setSelectedId((current) => {
       const nextId = current === id ? null : id;
 
@@ -349,12 +362,14 @@ export function AiNotesClient() {
   }
 
   function renderNoteDetail(note: AiNote) {
+    const matches = candidates?.filter(c => schoolLabel(c) === note.relatedSchool);
+    const school = matches?.length === 1 ? matches[0] : null;
     return (
       <section
         ref={(node) => {
           detailRefs.current[note.id] = node;
         }}
-        className="ai-detail-card inline-detail-card"
+        className={`ai-detail-card inline-detail-card ${styles.target}`}
       >
         <div className="ai-detail-head">
           <div>
@@ -368,31 +383,44 @@ export function AiNotesClient() {
         </div>
 
         <div className="ai-detail-sections">
-          <section className="ai-detail-section">
-            <p className="ai-detail-section-title">相談内容</p>
-            <p className="ai-detail-prose preserve-lines">
-              {note.consultationBody || "未入力"}
-            </p>
-          </section>
+          {note.relatedSchool && (school ? (
+            <button type="button" className={styles.schoolLink}
+              onClick={() => openNotebook({ kind: "candidate", candidateId: school.id })}>
+              <UiIcon name="university" aria-hidden="true" />
+              <span>{note.relatedSchool}</span>
+              <UiIcon name="chevron-right" aria-hidden="true" />
+            </button>
+          ) : <p className={styles.schoolName}>{note.relatedSchool}</p>)}
 
           <section className="ai-detail-section">
             <p className="ai-detail-section-title">相談して分かったこと</p>
             <p className="ai-detail-answer preserve-lines">{note.answerBody}</p>
           </section>
 
-          <section className="ai-detail-section">
-            <p className="ai-detail-section-title">整理メモ</p>
-            <div className="uni-detail-entry">
-              <span className="uni-detail-entry-label">要約</span>
-              <span className="uni-detail-entry-value preserve-lines">{note.summary}</span>
-            </div>
-            <div className="uni-detail-entry">
-              <span className="uni-detail-entry-label">自由メモ</span>
-              <span className="uni-detail-entry-value preserve-lines">
-                {note.freeNote || "まだ入力されていません"}
-              </span>
-            </div>
-          </section>
+          {note.consultationBody && (
+            <section className="ai-detail-section">
+              <p className="ai-detail-section-title">相談内容</p>
+              <p className="ai-detail-prose preserve-lines">{note.consultationBody}</p>
+            </section>
+          )}
+
+          {(note.summary || note.freeNote) && (
+            <section className="ai-detail-section">
+              <p className="ai-detail-section-title">整理メモ</p>
+              {note.summary && (
+                <div className="uni-detail-entry">
+                  <span className="uni-detail-entry-label">要約</span>
+                  <span className="uni-detail-entry-value preserve-lines">{note.summary}</span>
+                </div>
+              )}
+              {note.freeNote && (
+                <div className="uni-detail-entry">
+                  <span className="uni-detail-entry-label">自由メモ</span>
+                  <span className="uni-detail-entry-value preserve-lines">{note.freeNote}</span>
+                </div>
+              )}
+            </section>
+          )}
 
           <section className="ai-detail-section">
             <p className="ai-detail-section-title">関連情報</p>
@@ -407,12 +435,6 @@ export function AiNotesClient() {
               </div>
             ) : null}
             <div className="uni-detail-entry">
-              <span className="uni-detail-entry-label">関連校</span>
-              <span className="uni-detail-entry-value">
-                {note.relatedSchool || "未入力"}
-              </span>
-            </div>
-            <div className="uni-detail-entry">
               <span className="uni-detail-entry-label">参考度</span>
               <span className="uni-detail-entry-value">{note.helpful}</span>
             </div>
@@ -422,165 +444,191 @@ export function AiNotesClient() {
     );
   }
 
-  function renderEditor(title: string, description: string, editorId?: string) {
+  function renderEditor() {
     return (
-      <section
-        ref={(node) => {
-          if (editorId) {
-            editRefs.current[editorId] = node;
-          }
-        }}
-        className="panel inline-detail-card inline-editor-card"
-      >
-        <SectionHeader title={title} description={description} />
+      <section ref={editorRef} className={`panel inline-detail-card inline-editor-card ${styles.target}`}>
+        <SectionHeader title={formTitle} description="タイトルと分かったことの2つで保存できます。" />
         <div className="form-stack">
-          <div className="field-grid">
-            <label className="field-block">
-              <span className="field-label">相談日</span>
-              <input
-                className="text-input"
-                type="date"
-                value={form.consultedAt}
-                onChange={(event) => updateForm("consultedAt", event.target.value)}
-              />
-            </label>
-
-            <label className="field-block">
-              <span className="field-label">相談相手</span>
-              <select
-                className="text-input"
-                value={form.sourceKind}
-                onChange={(event) => {
-                  const nextSourceKind = event.target.value as ConsultationSourceKind;
-                  updateForm("sourceKind", nextSourceKind);
-
-                  if (nextSourceKind === "ai") {
-                    updateForm("provider", "ChatGPT");
-                    updateForm("sourceName", "ChatGPT");
-                    return;
-                  }
-
-                  updateForm("provider", "その他");
-                  updateForm("sourceName", "");
-                }}
-              >
-                {sourceKindOptions.map((sourceKind) => (
-                  <option key={sourceKind.id} value={sourceKind.id}>
-                    {sourceKind.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <div className="field-block">
+            <div className={styles.schoolRow}>
+              <label className="field-label" htmlFor="note-school">関連校（任意）</label>
+              {schoolOptions.length > 0 && (
+                <select
+                  className={styles.schoolPicker}
+                  aria-label="候補から選ぶ"
+                  value=""
+                  onChange={event => updateForm("relatedSchool", event.target.value)}
+                >
+                  <option disabled value="">候補から選ぶ</option>
+                  {schoolOptions.map(name => <option key={name} value={name}>{name}</option>)}
+                </select>
+              )}
+            </div>
+            <input
+              id="note-school"
+              className="text-input"
+              type="text"
+              value={form.relatedSchool}
+              onChange={event => updateForm("relatedSchool", event.target.value)}
+              placeholder="学校名・学部・学科を入力"
+            />
           </div>
 
-          {form.sourceKind === "ai" ? (
-            <div className="field-grid">
-              <label className="field-block">
-                <span className="field-label">AIサービス</span>
-                <select
-                  className="text-input"
-                  value={form.provider}
-                  onChange={(event) => {
-                    const nextProvider = event.target.value as AiProvider;
-                    updateForm("provider", nextProvider);
-                    updateForm("sourceName", nextProvider === "その他" ? "" : nextProvider);
-                  }}
-                >
-                  {providerOptions.map((provider) => (
-                    <option key={provider} value={provider}>
-                      {provider}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          ) : null}
-
-          {form.sourceKind === "ai" && form.provider === "その他" ? (
-            <label className="field-block">
-              <span className="field-label">AIサービス名（任意）</span>
-              <input
-                className="text-input"
-                type="text"
-                value={form.sourceName}
-                onChange={(event) => updateForm("sourceName", event.target.value)}
-                placeholder="例: その他のAIサービス名"
-              />
-            </label>
-          ) : null}
-
           <label className="field-block">
-            <span className="field-label">タイトル / 相談テーマ</span>
+            <span className="field-label">タイトル / 相談テーマ <span className={styles.required}>必須</span></span>
             <input
               className="text-input"
               type="text"
+              required
               value={form.title}
-              onChange={(event) => updateForm("title", event.target.value)}
-              placeholder="例: 文系寄りでも学びやすい情報系学部"
+              onChange={event => updateForm("title", event.target.value)}
+              placeholder="例　見学で確認したいこと"
             />
           </label>
 
           <label className="field-block">
-            <span className="field-label">話した内容・相談した内容</span>
+            <span className="field-label">相談して分かったこと <span className={styles.required}>必須</span></span>
             <textarea
               className="text-area"
-              rows={6}
-              value={form.consultationBody}
-              onChange={(event) => updateForm("consultationBody", event.target.value)}
-              placeholder="家族や先生、AIなどに相談した内容を残す"
-            />
-          </label>
-
-          <label className="field-block">
-            <span className="field-label">相談して分かったこと</span>
-            <textarea
-              className="text-area text-area-large"
-              rows={14}
+              rows={4}
+              required
               value={form.answerBody}
-              onChange={(event) => updateForm("answerBody", event.target.value)}
-              placeholder="返ってきた内容や、相談して分かったことをそのまま保存"
+              onChange={event => updateForm("answerBody", event.target.value)}
+              placeholder="例　実習の時間割を先生に聞いてみる"
             />
             <span className="field-help">{form.answerBody.length.toLocaleString()} 文字</span>
           </label>
 
-          <label className="field-block">
-            <span className="field-label">要約メモ</span>
-            <textarea
-              className="text-area"
-              rows={4}
-              value={form.summary}
-              onChange={(event) => updateForm("summary", event.target.value)}
-              placeholder="一覧で見返しやすい短めの要約"
-            />
-          </label>
+          <details className={styles.extras}>
+            <summary>
+              <span className={styles.consultation}>
+                <span>{form.consultedAt ? formatNoteDate(form.consultedAt) : "相談日未設定"}</span>
+                <span>{getSourceKindLabel(form.sourceKind)}{form.sourceKind === "ai" && form.sourceName && `・${form.sourceName}`}</span>
+                <UiIcon name="edit" aria-label="相談日と相手を変更" width={17} height={17} />
+              </span>
+            </summary>
+            <div className="form-stack">
+              <div className="field-grid">
+                <label className="field-block">
+                  <span className="field-label">相談日</span>
+                  <input
+                    className="text-input"
+                    type="date"
+                    value={form.consultedAt}
+                    onChange={(event) => updateForm("consultedAt", event.target.value)}
+                  />
+                </label>
 
-          <label className="field-block">
-            <span className="field-label">関連する学校・学部（任意）</span>
-            <input
-              className="text-input"
-              type="text"
-              value={form.relatedSchool}
-              onChange={(event) => updateForm("relatedSchool", event.target.value)}
-              placeholder="例: 情報デザイン / 経営情報"
-            />
-          </label>
+                <label className="field-block">
+                  <span className="field-label">相談相手</span>
+                  <select
+                    className="text-input"
+                    value={form.sourceKind}
+                    onChange={(event) => {
+                      const nextSourceKind = event.target.value as ConsultationSourceKind;
+                      updateForm("sourceKind", nextSourceKind);
 
-          <ScoreSelector
-            label="参考度"
-            value={form.helpful}
-            onChange={(value) => updateForm("helpful", value)}
-          />
+                      if (nextSourceKind === "ai") {
+                        updateForm("provider", "ChatGPT");
+                        updateForm("sourceName", "ChatGPT");
+                        return;
+                      }
 
-          <label className="field-block">
-            <span className="field-label">自由メモ</span>
-            <textarea
-              className="text-area"
-              rows={4}
-              value={form.freeNote}
-              onChange={(event) => updateForm("freeNote", event.target.value)}
-              placeholder="家族と話したこと、次に確認したいことなど"
-            />
-          </label>
+                      updateForm("provider", "その他");
+                      updateForm("sourceName", "");
+                    }}
+                  >
+                    {sourceKindOptions.map((sourceKind) => (
+                      <option key={sourceKind.id} value={sourceKind.id}>
+                        {sourceKind.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              {form.sourceKind === "ai" ? (
+                <div className="field-grid">
+                  <label className="field-block">
+                    <span className="field-label">AIサービス</span>
+                    <select
+                      className="text-input"
+                      value={form.provider}
+                      onChange={(event) => {
+                        const nextProvider = event.target.value as AiProvider;
+                        updateForm("provider", nextProvider);
+                        updateForm("sourceName", nextProvider === "その他" ? "" : nextProvider);
+                      }}
+                    >
+                      {providerOptions.map((provider) => (
+                        <option key={provider} value={provider}>
+                          {provider}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              ) : null}
+
+              {form.sourceKind === "ai" && form.provider === "その他" ? (
+                <label className="field-block">
+                  <span className="field-label">AIサービス名（任意）</span>
+                  <input
+                    className="text-input"
+                    type="text"
+                    value={form.sourceName}
+                    onChange={(event) => updateForm("sourceName", event.target.value)}
+                    placeholder="その他のAIサービス名"
+                  />
+                </label>
+              ) : null}
+            </div>
+          </details>
+
+          <details className={styles.extras}>
+            <summary>相談内容・要約・参考度・自由メモ（任意）</summary>
+            <div className="form-stack">
+              <label className="field-block">
+                <span className="field-label">話した内容・相談した内容</span>
+                <textarea
+                  className="text-area"
+                  rows={4}
+                  value={form.consultationBody}
+                  onChange={event => updateForm("consultationBody", event.target.value)}
+                  placeholder="家族や先生、AIなどに相談した内容"
+                />
+              </label>
+
+              <label className="field-block">
+                <span className="field-label">要約メモ</span>
+                <textarea
+                  className="text-area"
+                  rows={3}
+                  value={form.summary}
+                  onChange={event => updateForm("summary", event.target.value)}
+                  placeholder="一覧で見返しやすい短めの要約"
+                />
+                <span className="field-help">家族向けのまとめで相談メモを選ぶと、タイトルと要約が入ります。</span>
+              </label>
+
+              <ScoreSelector
+                label="参考度"
+                value={form.helpful}
+                onChange={value => updateForm("helpful", value)}
+              />
+
+              <label className="field-block">
+                <span className="field-label">自由メモ</span>
+                <textarea
+                  className="text-area"
+                  rows={3}
+                  value={form.freeNote}
+                  onChange={event => updateForm("freeNote", event.target.value)}
+                  placeholder="家族と話したこと、次に確認したいことなど"
+                />
+              </label>
+            </div>
+          </details>
 
           {saveError && <div className="save-error" role="alert">
             <p>{saveError}</p>
@@ -634,26 +682,12 @@ export function AiNotesClient() {
   }, [pendingScrollId, selectedId]);
 
   useEffect(() => {
-    if (!pendingEditScrollId || pendingEditScrollId !== editingId) {
-      return;
-    }
+    if (isCreating || editingId) editorRef.current?.scrollIntoView({ block: "start" });
+  }, [isCreating, editingId]);
 
-    const element = editRefs.current[pendingEditScrollId];
-
-    if (!element) {
-      return;
-    }
-
-    const frame = window.requestAnimationFrame(() => {
-      element.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-      setPendingEditScrollId(null);
-    });
-
-    return () => window.cancelAnimationFrame(frame);
-  }, [editingId, pendingEditScrollId]);
+  if (isCreating || editingId) {
+    return <div className="ai-page">{renderEditor()}</div>;
+  }
 
   return (
     <div className="ai-page">
@@ -667,7 +701,7 @@ export function AiNotesClient() {
                 : "進路について相談したことをまとめて残せます"}
             </p>
           </div>
-          <button type="button" className="list-add-button" onClick={openCreate} aria-label="相談メモを追加">
+          <button type="button" className="list-add-button" onClick={() => openCreate()} aria-label="相談メモを追加">
             <UiIcon name="plus" className="list-add-icon" />
           </button>
         </div>
@@ -696,8 +730,6 @@ export function AiNotesClient() {
           </select>
         </label>
 
-        {isCreating ? renderEditor(formTitle, "進路について相談したことを、あとから見返しやすく残せます") : null}
-
         <div className="ai-list">
           {notes.length === 0 ? (
             <div className="empty-state">
@@ -712,7 +744,7 @@ export function AiNotesClient() {
           ) : (
             visibleNotes.map((item) => (
               <div key={item.id} className="detail-stack ai-stack">
-                <article className={`ai-card ${selectedId === item.id || editingId === item.id ? "is-open" : ""}`}>
+                <article className={`ai-card ${selectedId === item.id ? "is-open" : ""}`}>
                   <div
                     className="card-tap-area"
                     role="button"
@@ -733,7 +765,13 @@ export function AiNotesClient() {
                       </div>
                       <span className="ai-card-helpful">参考度 {item.helpful}</span>
                     </div>
-                    <p className="ai-card-summary">{shorten(item.summary, 72)}</p>
+                    {item.relatedSchool && (
+                      <p className={styles.schoolName}>
+                        <UiIcon name="university" aria-hidden="true" />
+                        {item.relatedSchool}
+                      </p>
+                    )}
+                    {item.summary && <p className="ai-card-summary">{shorten(item.summary, 72)}</p>}
                   </div>
                   <CardActionBar
                     actions={[
@@ -744,8 +782,8 @@ export function AiNotesClient() {
                       },
                       {
                         icon: "edit",
-                        label: editingId === item.id ? "閉じる" : "編集",
-                        onClick: () => (editingId === item.id ? closeEditor() : openEdit(item)),
+                        label: "編集",
+                        onClick: () => openEdit(item),
                       },
                       {
                         icon: "delete",
@@ -758,13 +796,6 @@ export function AiNotesClient() {
                 </article>
 
                 {selectedId === item.id ? renderNoteDetail(item) : null}
-                {editingId === item.id
-                  ? renderEditor(
-                      `${item.title}を編集`,
-                      "進路について相談したことを、あとから見返しやすく残せます",
-                      item.id,
-                    )
-                  : null}
               </div>
             ))
           )}
