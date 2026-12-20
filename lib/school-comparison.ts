@@ -16,7 +16,7 @@ export function newSide(candidateId: string): ComparisonSide {
   return { candidateId, student: { ...empty }, guardian: { ...empty } };
 }
 
-function schoolName(candidate: UniversityCandidate) {
+export function schoolName(candidate: UniversityCandidate) {
   const name = candidate.university.normalize("NFKC").replace(/\s/g, "").toLowerCase();
   return candidate.schoolKind === "high-school"
     ? name.replace(/^東京都立/, "都立").replace(/高等学校$/, "高校")

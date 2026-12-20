@@ -3,9 +3,7 @@ import { highSchoolMaster, programsForSchool, programSources } from "@/lib/high-
 import { findUniversityMasterById, universityMaster, universitySource } from "@/lib/university-master";
 import { safeExternalUrl } from "@/lib/safe-external-url";
 
-export function programName(candidate: UniversityCandidate) {
-  return [candidate.studySchedule, candidate.faculty, candidate.department].filter(Boolean).join(" / ");
-}
+export { programName } from "@/lib/school-links";
 
 // Only a matched admissions document establishes a recruitment year. A directory
 // or an academic organization chart only describes the edition of the data.

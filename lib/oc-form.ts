@@ -47,10 +47,10 @@ export function createEmptyEventForm(): EventFormState {
     facultyDepartment: "",
     eventName: "オープンキャンパス",
     eventType: "オープンキャンパス",
-    eventDate: todayString(),
+    eventDate: "",
     startTime: "",
     endTime: "",
-    status: "予約済み",
+    status: "検討中",
     companionMemo: "",
     meetingPlace: "",
     accessMemo: "",
@@ -67,14 +67,12 @@ export function applyCreateIntent(form: EventFormState, intent: OpenCampusCreate
     return {
       ...form,
       status: "参加済み",
-      eventDate: form.eventDate === todayString() ? "" : form.eventDate,
     };
   }
 
   return {
     ...form,
-    status: "予約済み",
-    eventDate: form.eventDate || todayString(),
+    status: "検討中",
   };
 }
 
@@ -108,6 +106,7 @@ export function buildOpenCampusEventFromForm(form: EventFormState, existing?: Op
         updatedAt: todayString(),
       })),
     attachments: form.attachments,
+    ...(existing?.visitQuestions?.length ? { visitQuestions: existing.visitQuestions } : {}),
     createdAt: existing?.createdAt ?? todayString(),
     updatedAt: todayString(),
     lookFor: form.lookFor,

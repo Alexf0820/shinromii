@@ -264,6 +264,13 @@ export type CampusVisit = {
   evaluation?: CampusEvaluation;
 };
 
+export type VisitQuestion = {
+  role: "student" | "guardian";
+  question: string;
+  checked: boolean;
+  answer: string;
+};
+
 export type OpenCampusEvent = {
   id: string;
   university: string;
@@ -284,6 +291,7 @@ export type OpenCampusEvent = {
   updatedAt: string;
   lookFor?: OcLookForId[];
   lookForOther?: string;
+  visitQuestions?: VisitQuestion[];
 } & DataRecordMeta;
 
 export const recentItems: RecentItem[] = [

@@ -71,7 +71,7 @@ export function reviewRows(data: ShinromiiStorage) {
     })),
     ...data.aiNotes.map(n => ({id:n.id, label:["相談メモ",n.title]})),
     ...data.openCampusEvents.map(e => ({id:e.id, label:["学校見学",e.eventDate,e.university,e.facultyDepartment],
-      linked: !!(e.attachments?.length || data.campusEvaluations[e.id]?.length)})),
+      linked: !!(e.visitQuestions?.length || e.attachments?.length || data.campusEvaluations[e.id]?.length)})),
   ].filter(row => legacyIds.has(row.id)).map(row => ({
     id:row.id, label:row.label.filter(Boolean).join("　"), linked:"linked" in row && !!row.linked,
   }));

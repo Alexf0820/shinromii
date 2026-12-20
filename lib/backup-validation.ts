@@ -54,8 +54,13 @@ const evaluation = shape({ overall: nullable(number), ...strings("goodPoint badP
 });
 const link = shape({ id, ...strings("label url createdAt updatedAt") });
 const attachment = shape({ id, ...strings("ocId name mimeType createdAt"), size: v => number(v) && Number.isSafeInteger(v) && (v as number) >= 0 });
+const visitQuestion = shape({
+  role: oneOf("student", "guardian"), question: v => text(v) && !!(v as string).trim(), checked: boolean, answer: text,
+});
+const visitQuestions: Rule = v => Array.isArray(v) && list(visitQuestion)(v)
+  && new Set(v.map(row => row.role + "/" + row.question.trim())).size === v.length;
 const event = shape({ id, ...strings("university facultyDepartment eventName eventType eventDate startTime endTime status companionMemo meetingPlace accessMemo dayMemo createdAt updatedAt"), links: uniqueList(link), attachments: uniqueList(attachment) }, {
-  ...meta, lookFor: list(text), lookForOther: text,
+  ...meta, lookFor: list(text), lookForOther: text, visitQuestions,
 });
 const profile = shape({}, { ...strings("displayName progressionStage schoolYear schoolName course academicTrack interestNote futureAspiration careerMemo"), strongSubjects: list(text), weakSubjects: list(text), interestFields: list(text), admissionMethods: list(text) });
 const identity = shape({}, {
