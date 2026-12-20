@@ -4,6 +4,7 @@
   grid-template-columns: minmax(0, 1fr);
   color: var(--ink);
   overflow-wrap: anywhere;
+  scroll-margin-top: 68px;
 }
 .day :is(h2,h3,p) { margin: 0; }
 .day svg { width: 20px; height: 20px; flex: none; }

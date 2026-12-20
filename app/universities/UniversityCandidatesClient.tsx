@@ -18,7 +18,7 @@ import { SectionHeader } from "@/components/SectionHeader";
 import { ScoreSelector } from "@/components/ScoreSelector";
 import { UiIcon } from "@/components/UiIcon";
 import { UniversitySearchPanel } from "@/components/universities/UniversitySearchPanel";
-import type { UniversityCandidate } from "@/data/mockData";
+import type { UniversityCandidate, VisitQuestion } from "@/data/mockData";
 import { createShinromiiId } from "@/lib/shinromii-id";
 import { isSameUniversityFaculty, normalizeUniversityCandidate } from "@/lib/university-candidate";
 import {
@@ -188,7 +188,11 @@ export function UniversityCandidatesClient() {
   const [records, setRecords] = useState<RelatedRecords>({ openCampusEvents: [], campusEvaluations: {}, aiNotes: [] });
   const [isHighSchool, setHighSchool] = useState(false);
   const [comparisons, setComparisons] = useState<SchoolComparison[]>([]);
-  const [comparisonIds, setComparisonIds] = useState<string[] | null>(null);
+  const [comparison, setComparison] = useState<{ ids: string[]; role?: VisitQuestion["role"] } | null>(null);
+  const comparisonIds = comparison?.ids;
+  function setComparisonIds(ids: string[] | null) {
+    setComparison(ids ? { ids } : null);
+  }
   const [ready, setReady] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -263,7 +267,7 @@ export function UniversityCandidatesClient() {
       const left = sortedCandidates.find(c => c.id === intent.leftId);
       const right = sortedCandidates.find(c => c.id === intent.rightId);
       if (left && right && canCompare(left, right) && findComparison(comparisons, left.id, right.id)) {
-        setComparisonIds([left.id, right.id]);
+        setComparison({ ids: [left.id, right.id], role: intent.role });
       } else setNotice("この比較メモは現在の一覧にありません。");
     }
   }, [ready, intent, sortedCandidates, comparisons]);
@@ -781,7 +785,7 @@ export function UniversityCandidatesClient() {
   if (!ready) return <p role="status">候補を読み込み中…</p>;
   if (comparisonIds) {
     return <SchoolComparisonView candidates={sortedCandidates} comparisons={comparisons}
-      ids={comparisonIds} high={isHighSchool} events={records.openCampusEvents} onRegister={registerCandidate}
+      ids={comparisonIds} answerRole={comparison.role} high={isHighSchool} events={records.openCampusEvents} onRegister={registerCandidate}
       onSaved={setComparisons} onSelect={setComparisonIds} />;
   }
   return (

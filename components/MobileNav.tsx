@@ -8,7 +8,7 @@ const items = [
   { href: "/", label: "ホーム", icon: "home", activeIcon: "home-fill" },
   { href: "/grades", label: "成績・資格", icon: "grades", activeIcon: "grades-fill" },
   { href: "/universities", label: "大学候補", icon: "university", activeIcon: "university-fill" },
-  { href: "/open-campus", label: "OC", icon: "campus", activeIcon: "campus-fill" },
+  { href: "/open-campus", label: "学校見学", icon: "campus", activeIcon: "campus-fill" },
   { href: "/ai-notes", label: "相談メモ", icon: "ai", activeIcon: "ai-fill" },
 ] as const;
 

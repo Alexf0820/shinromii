@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { VisitQuestion } from "@/data/mockData";
 import { useRouter } from "next/navigation";
 
 type IntentMap = {
-  schools: { kind: "candidate"; candidateId: string } | { kind: "compare"; leftId: string; rightId: string };
+  schools: { kind: "candidate"; candidateId: string } | { kind: "compare"; leftId: string; rightId: string; role?: VisitQuestion["role"] };
   visits: { kind: "visit-new"; candidateId: string }
-    | { kind: "visit-review" | "visit-day" | "visit-detail"; eventId: string };
+    | { kind: "visit-review" | "visit-day" | "visit-detail"; eventId: string; role?: VisitQuestion["role"] };
   notes: { kind: "note-new"; candidateId: string } | { kind: "note-detail"; noteId: string };
 };
 type Target = keyof IntentMap;

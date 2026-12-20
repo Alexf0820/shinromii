@@ -336,7 +336,7 @@ export function OpenCampusClient() {
   const [isCreatingEvent, setIsCreatingEvent] = useState(false);
   const [candidates, setCandidates] = useState<UniversityCandidate[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [dayId, setDayId] = useState<string | null>(null);
+  const [day, setDay] = useState<{ id: string; role?: "student" | "guardian" } | null>(null);
   const [notice, setNotice] = useState("");
   const intent = useNotebookIntent("visits");
   const handledIntent = useRef<typeof intent>(null);
@@ -401,7 +401,7 @@ export function OpenCampusClient() {
     if (!event) {
       setNotice("この予定は見つかりませんでした。一覧から選び直してください。");
     } else if (intent.kind === "visit-day" && event.status !== "不参加") {
-      openVisitDay(event);
+      openVisitDay(event, intent.role);
     } else if (intent.kind === "visit-review" && event.status === "参加済み") {
       openEvaluationChooser(event.id, { scrollToEvaluation: true });
     } else {
@@ -410,17 +410,16 @@ export function OpenCampusClient() {
     }
   }, [loaded, intent, candidates, events]);
 
-  function openVisitDay(event: OpenCampusEvent) {
+  function openVisitDay(event: OpenCampusEvent, role?: "student" | "guardian") {
     setSelectedId(null);
     setEvaluationChooserEventId(null);
-    setDayId(event.id);
-    window.scrollTo(0, 0);
+    setDay({ id: event.id, role });
   }
 
   function closeVisitDay() {
     const latest = readNotebook();
-    const selected = latest.openCampusEvents.find((item) => item.id === dayId);
-    setDayId(null);
+    const selected = latest.openCampusEvents.find((item) => item.id === day?.id);
+    setDay(null);
     setSelectedId(selected?.id ?? null);
     setPendingScrollId(selected?.id ?? null);
     if (!selected) setNotice("この予定は削除されています。");
@@ -2748,8 +2747,8 @@ export function OpenCampusClient() {
     }
   }
 
-  const dayEvent = events.find((event) => event.id === dayId);
-  if (dayEvent) return <VisitDay event={dayEvent} onClose={closeVisitDay} />;
+  const dayEvent = events.find((event) => event.id === day?.id);
+  if (dayEvent) return <VisitDay event={dayEvent} initialRole={day?.role} onClose={closeVisitDay} />;
 
   return (
     <div className="oc-page">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { UiIcon } from "@/components/UiIcon";
 import type { OpenCampusEvent, VisitQuestion } from "@/data/mockData";
 import { openNotebook } from "@/lib/notebook-navigation";
@@ -25,14 +25,23 @@ function emptyQuestion(role: Role, question: string): VisitQuestion {
   return { role, question: question.trim(), checked: false, answer: "" };
 }
 
-export function VisitDay({ event, onClose }: { event: OpenCampusEvent; onClose: () => void }) {
+export function VisitDay({ event, initialRole, onClose }: {
+  event: OpenCampusEvent;
+  initialRole?: Role;
+  onClose: () => void;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: "start" });
+  }, []);
   const [data] = useState(readShinromiiStorageSnapshot);
   const [{ rows, fromComparison, pairs }] = useState(() => questionsForVisit(event, data));
   const [original, setOriginal] = useState(event);
   const [baseline, setBaseline] = useState(rows);
   const [draft, setDraft] = useState(rows);
   const [fields, setFields] = useState({ student: "", guardian: "" });
-  const [role, setRole] = useState<Role>("student");
+  const [role, setRole] = useState<Role>(initialRole ?? (rows.length && rows.every(row => row.role === "guardian") ? "guardian" : "student"));
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
   const [error, setError] = useState("");
@@ -102,7 +111,7 @@ export function VisitDay({ event, onClose }: { event: OpenCampusEvent; onClose: 
   }
 
   return (
-    <section className={styles.day} aria-label="見学の当日モード">
+    <section ref={panel} tabIndex={-1} className={styles.day} aria-label="見学の当日モード">
       <header>
         <button onClick={() => leave(onClose)}>‹ 見学の詳細へ</button>
         <span><UiIcon name="campus" />当日モード</span>
@@ -183,11 +192,11 @@ export function VisitDay({ event, onClose }: { event: OpenCampusEvent; onClose: 
       </div>
       {pairs.map(({ left, right }) => (
         <button className={styles.return} key={JSON.stringify([left.candidateId, right.candidateId])}
-          onClick={() => leave(() => openNotebook({ kind: "compare", leftId: left.candidateId, rightId: right.candidateId }))}>
+          onClick={() => leave(() => openNotebook({ kind: "compare", role, leftId: left.candidateId, rightId: right.candidateId }))}>
           <UiIcon name="university" /><span>{lookup.get(left.candidateId)} と {lookup.get(right.candidateId)}<br />比較メモを見る</span><UiIcon name="chevron-right" />
         </button>
       ))}
-      <p className={styles.help}>回答はこの見学に保存され、該当する学校の比較メモと印刷にも表示されます。比較メモを削除しても、見学の記録は残ります。</p>
+      <p className={styles.help}>回答はこの見学に保存され、学校・学部が一致する比較メモと印刷にも表示されます。比較メモを削除しても、見学の記録は残ります。</p>
     </section>
   );
 }
