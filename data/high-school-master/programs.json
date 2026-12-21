@@ -9,6 +9,16 @@
       "year": "2027",
       "checkedAt": "2026-11-22",
       "url": "https://www.kinjo-highschool.ed.jp/admission/requirements.php"
+    },
+    "tokyoKogei": {
+      "year": "2027",
+      "checkedAt": "2026-12-14",
+      "url": "https://www.kyoiku.metro.tokyo.lg.jp/documents/d/kyoiku/release20261008_01-pdf-1"
+    },
+    "tokyoEngei": {
+      "year": "2027",
+      "checkedAt": "2026-12-21",
+      "url": "https://www.kyoiku.metro.tokyo.lg.jp/documents/d/kyoiku/release20261008_01-pdf-1"
     }
   },
   "bySchool": {
@@ -162,6 +172,75 @@
         "course": "進学コース",
         "selectionTime": "出願時",
         "source": "kinjo"
+      }
+    ],
+    "D113299904136": [
+      {
+        "schedule": "全日制",
+        "department": "マシンクラフト科",
+        "source": "tokyoKogei"
+      },
+      {
+        "schedule": "全日制",
+        "department": "アートクラフト科",
+        "source": "tokyoKogei"
+      },
+      {
+        "schedule": "全日制",
+        "department": "インテリア科",
+        "source": "tokyoKogei"
+      },
+      {
+        "schedule": "全日制",
+        "department": "デザイン科",
+        "source": "tokyoKogei"
+      },
+      {
+        "schedule": "全日制",
+        "department": "グラフィックアーツ科",
+        "source": "tokyoKogei"
+      },
+      {
+        "schedule": "定時制",
+        "department": "マシンクラフト科",
+        "source": "tokyoKogei"
+      },
+      {
+        "schedule": "定時制",
+        "department": "アートクラフト科",
+        "source": "tokyoKogei"
+      },
+      {
+        "schedule": "定時制",
+        "department": "インテリア科",
+        "source": "tokyoKogei"
+      },
+      {
+        "schedule": "定時制",
+        "department": "グラフィックアーツ科",
+        "source": "tokyoKogei"
+      }
+    ],
+    "D113299902174": [
+      {
+        "schedule": "全日制",
+        "department": "園芸科",
+        "source": "tokyoEngei"
+      },
+      {
+        "schedule": "全日制",
+        "department": "食品科",
+        "source": "tokyoEngei"
+      },
+      {
+        "schedule": "全日制",
+        "department": "動物科",
+        "source": "tokyoEngei"
+      },
+      {
+        "schedule": "定時制",
+        "department": "園芸科",
+        "source": "tokyoEngei"
       }
     ]
   }
